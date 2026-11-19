@@ -87,8 +87,8 @@ using farol_control::ControllerPID;
 struct ControllerConfig {
   /** Controller name key (e.g. "yaw", "surge"). */
   std::string name;
-  /** Controller type used in switch-based dispatch. */
-  ControllerType type;
+  /** Borrowed pointer to the controller owned by this channel. */
+  ControllerPID *controller;
   /** True for PID channels that require a state-rate input. */
   bool has_state_rate;
   /** Returns the current measured state for this channel. */
@@ -99,8 +99,6 @@ struct ControllerConfig {
   std::function<double()> get_rate;
   /** Adds this channel's output to the wrench accumulator. */
   std::function<void(double)> accumulate_output;
-  /** Fills debug message fields from controller internals. */
-    std::function<void(farol2_inner_loop::msg::PidDebug &)> fill_debug;
 };
 
 /**
@@ -189,7 +187,7 @@ class InnerLoopNode : public rclcpp::Node {
     void referenceCallback(const std::string &controller_name, double raw_value);
 
     /**
-     * @brief Service callback to update yaw-controller gains online.
+     * @brief Service callback to update the requested controller gains online.
      */
     void changeParamsCallback(const std::shared_ptr<farol2_inner_loop::srv::ChangeParams::Request> request,
                               std::shared_ptr<farol2_inner_loop::srv::ChangeParams::Response> response);
@@ -286,18 +284,10 @@ class InnerLoopNode : public rclcpp::Node {
     int lpf_order_;
     std::string lpf_method_, lpf_design_;
 
-        /** Per-axis controller instances (allocated only when enabled). */
-    std::unique_ptr<ControllerPID> controller_surge_;
-    std::unique_ptr<ControllerPID> controller_sway_;
-    std::unique_ptr<ControllerPID> controller_heave_;
-    std::unique_ptr<ControllerPID> controller_depth_;
-    std::unique_ptr<ControllerPID> controller_altitude_;
-    std::unique_ptr<ControllerPID> controller_yaw_;
-    std::unique_ptr<ControllerPID> controller_pitch_;
-    std::unique_ptr<ControllerPID> controller_roll_;
-    std::unique_ptr<ControllerPID> controller_yaw_rate_;
-    std::unique_ptr<ControllerPID> controller_pitch_rate_;
-    std::unique_ptr<ControllerPID> controller_roll_rate_;
+        /** Controllers owned by channel name; dispatch entries borrow their pointers. */
+    std::map<std::string, std::unique_ptr<ControllerPID>> controllers_;
+    std::string linear_velocity_source_;
+    const geometry_msgs::msg::Vector3 &linearVelocity() const;
 
     /**
      * @brief Instantiate enabled controllers after parameter validation.

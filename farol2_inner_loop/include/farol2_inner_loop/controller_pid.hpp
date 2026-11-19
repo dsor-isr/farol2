@@ -19,7 +19,7 @@ class ControllerPID {
                   double kffv_lin, double kffv_sq, double kffa,
                   double tau_min, double tau_max, 
                   bool delta_implementation, bool wrapToPi,
-                  double state_rate_diff_wc = 1.0);
+                  double state_rate_diff_wc);
 
   void configure(double kp, double ki, double kd, double kffv_lin, double kffv_sq, double kffa, double tau_min, double tau_max, bool delta_implementation, bool wrapToPi);
   void configure(double kp, double ki, double kd, double kffv_lin, double kffv_sq, double kffa, double tau_min, double tau_max, bool wrapToPi);
@@ -33,6 +33,8 @@ class ControllerPID {
 
   void setGains(double kp, double ki, double kd, double kffv_lin, double kffv_sq, double kffa);
 
+  void reset();
+
   double getError() { return error_; }
   double getIntegralTerm() { return i_term_; }
   double getProportionalTerm() { return p_term_; }
@@ -45,13 +47,13 @@ class ControllerPID {
   double getTau() { return tau_; }
   double getOutput() { return output_; }
 
-  double state_;
-  double ref_;
-  double dref_;
-  double ddref_;
-  double kffv_lin_;
-  double kffv_sq_;
-  double kffa_;
+  double state_{0.0};
+  double ref_{0.0};
+  double dref_{0.0};
+  double ddref_{0.0};
+  double kffv_lin_{0.0};
+  double kffv_sq_{0.0};
+  double kffa_{0.0};
   double p_term_{0.0};
   double i_term_{0.0};
   double d_term_{0.0};
@@ -63,12 +65,12 @@ class ControllerPID {
   double state_used_for_control_ = 0.0;
   double ref_used_for_control_ = 0.0;
 
-  double kp_;
-  double ki_;
-  double kd_;
-  double tau_min_;
-  double tau_max_;
-  bool wrapToPi_;
+  double kp_{0.0};
+  double ki_{0.0};
+  double kd_{0.0};
+  double tau_min_{0.0};
+  double tau_max_{0.0};
+  bool wrapToPi_{false};
   bool configured_ = false;
   bool delta_implementation_ = true;
   double state_rate_diff_wc_ = 1.0;
@@ -95,6 +97,7 @@ class ControllerPID {
   double tau_sat_ = 0.0;
   double tau_sat_prev_ = 0.0;
   double output_ = 0.0;
+  double ff_prev_ = 0.0;
 
  private:
   double callControllerImpl(double state, double state_ref, double state_rate,

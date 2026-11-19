@@ -5,6 +5,7 @@
   inner_loop:
     ros__parameters:
       node_frequency: 10.0
+      linear_velocity_source: "ground" # GNSS supplies ground velocity; no water-speed sensor.
       ref_timeout: 2.0 # seconds before resetting reference generator to current state
       course_instead_of_yaw: false   # set to true to control course angle instead of yaw
       use_heading_rate_as_yaw_rate: true # set to true to use the heading rate from the nav filter as the yaw rate for feedforward and control, instead of the yaw rate from the IMU (which is typically much noisier)
@@ -14,6 +15,7 @@
       
       # Controllers gains and parameters
       surge:
+        debug: true
         enabled: true
         kp: 10.0
         ki: 1.0
@@ -38,15 +40,10 @@
         tau_min: -6.0  # N.m (actual in simulation is 5.93)
         tau_max: 6.0 # N.m
       yaw_rate:
+        debug: true
         enabled: true
         kp: 1.0
         ki: 1.0
         lpf_wc: 31.4 # rad/s
         tau_min: -10.0 # N.m
         tau_max: 10.0 # N.m
-
-  open_loop:
-    ros__parameters:
-      surge:
-        enabled: false
-        gain: 2000.0 # surge m/s to rpms

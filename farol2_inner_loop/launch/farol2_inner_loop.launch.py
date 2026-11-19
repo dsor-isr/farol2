@@ -66,14 +66,14 @@ def generate_launch_description():
               'default',
               'inner_loop.yaml'
             ]),
-            # override config — same path as default when config_to_use == 'default'
-          #   PathJoinSubstitution([
-          #     FindPackageShare('farol2_bringup'),
-          #     'config',
-          #     LaunchConfiguration('vehicle_name'),
-          #     LaunchConfiguration('config_to_use'),
-          #     'inner_loop.yaml'
-          #   ]),
+            # Selected vehicle configuration overrides the defaults.
+            PathJoinSubstitution([
+              FindPackageShare('farol2_bringup'),
+              'config',
+              LaunchConfiguration('vehicle_name'),
+              LaunchConfiguration('config_to_use'),
+              'inner_loop.yaml'
+            ]),
           ]
 
 
@@ -123,7 +123,7 @@ def generate_launch_description():
       ('debug_roll_rate', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/pid/roll_rate/debug')]),
       # Services
       ('change_params', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/change_params')]),
-      ('course_control', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/course_control')]),
+      ('course_instead_of_yaw', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/course_control')]),
     ]
   )
 
