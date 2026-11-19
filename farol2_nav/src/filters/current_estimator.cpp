@@ -70,12 +70,18 @@ void CurrentEstimatorFilter::on_tune_ekf(
   res->message = "Position-current EKF noise parameters updated.";
 }
 
-void CurrentEstimatorFilter::compute(double dt_s, const MeasurementSnapshot & m, State & s)
+void CurrentEstimatorFilter::compute(double dt_s, const MeasurementSnapshot &, State & s)
 {
   // Measurement is taken from the pass-through state (already populated from GNSS/UTM inputs).
   // This keeps one canonical measurement path in the pipeline instead of each filter
   // reading raw topics independently.
-  const bool has_position_measurement = (m.gnss != nullptr) || (m.utm_ned != nullptr);
+  const bool has_position_measurement = s.position_updated &&
+    std::isfinite(s.northing) && std::isfinite(s.easting);
+  if (!std::isfinite(dt_s) || dt_s <= 0.0 ||
+    !s.velocity_through_water_body.head<2>().allFinite() || !s.rotation_bn.allFinite())
+  {
+    return;
+  }
   // Get pseudo measurments from the state 
   const double measured_x_m = s.northing;
   const double measured_y_m = s.easting;

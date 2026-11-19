@@ -93,16 +93,18 @@ double AsvDynamicsModelFilter::get_tau_r(
   return rudder_cm_distance_ * (lift * std::cos(gamma) + drag * std::sin(gamma));
 }
 
-void AsvDynamicsModelFilter::compute(double dt_s, const MeasurementSnapshot & m, State & s)
+void AsvDynamicsModelFilter::compute(double dt_s, const MeasurementSnapshot &, State & s)
 {
-  const double dt = std::max(0.0, dt_s);
-  if (dt <= 0.0) {
+  // Sample-and-hold supplies accepted actuator inputs, including between messages.
+  if (!std::isfinite(dt_s) || dt_s <= 0.0 ||
+    s.thruster_rpm.empty() || !std::isfinite(s.thruster_rpm.front()) ||
+    s.control_surface_angle.empty() || !std::isfinite(s.control_surface_angle.front()))
+  {
     return;
   }
+  const double dt = dt_s;
 
-  if (m.thruster_rpm != nullptr && !m.thruster_rpm->rpm.empty()) {
-    rpm_command_ = std::clamp(m.thruster_rpm->rpm[0], rpm_min_, rpm_max_);
-  }
+  rpm_command_ = std::clamp(s.thruster_rpm.front(), rpm_min_, rpm_max_);
 
   if (!initialized_) {
     rpm_model_state_ = rpm_command_;
@@ -126,12 +128,7 @@ void AsvDynamicsModelFilter::compute(double dt_s, const MeasurementSnapshot & m,
     }
   }
 
-  if (m.control_surface_angle != nullptr &&
-    !m.control_surface_angle->angle.empty())
-  {
-    control_surface_angle_rad_ =
-      farol2_utils::deg2rad(m.control_surface_angle->angle.front());
-  }
+  control_surface_angle_rad_ = farol2_utils::deg2rad(s.control_surface_angle.front());
   const double tau_r = get_tau_r(control_surface_angle_rad_, u_model_, v_model_, r_model_);
 
   const double u_dot =

@@ -10,6 +10,17 @@ The package runs one node (`filter_node`) with chained filters over a shared sta
 
 This design allows small specialized filters to be stacked, compared, and extended without turning the navigation stack into one monolithic estimator.
 
+Unavailable floating-point state fields are published as NaN until an accepted
+measurement or configured estimator supplies them. Valid zeros and explicit model
+assumptions remain zero. Sample-and-hold retains accepted measurements between
+messages; this does not imply a freshness timeout.
+
+Estimators skip processing when required inputs are unavailable, preserving
+measurements already in the shared state. The ASV dynamics model requires accepted
+RPM and control-surface feedback; the current and yaw-rate estimators require
+horizontal through-water velocity. Speeds require valid velocity inputs, and
+current direction is NaN when horizontal current speed is at most 1e-9 m/s.
+
 ![farol2_nav architecture](docs/architecture.png)
 
 ## Documentation

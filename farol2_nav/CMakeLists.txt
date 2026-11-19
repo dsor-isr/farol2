@@ -104,6 +104,21 @@ install(DIRECTORY launch
 # Testing
 # --------------------
 if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_missing_inputs
+    test/test_missing_inputs.cpp
+    src/filters/sample_and_hold.cpp
+    src/filters/current_estimator.cpp
+    src/filters/yaw_rate_ekf.cpp
+    src/filters/asv_dynamics_model.cpp
+  )
+  target_include_directories(test_missing_inputs PRIVATE include)
+  target_compile_features(test_missing_inputs PRIVATE cxx_std_17)
+  ament_target_dependencies(test_missing_inputs
+    rclcpp sensor_msgs geometry_msgs tf2 tf2_eigen tf2_ros
+    farol2_interfaces farol2_utils
+  )
+  target_link_libraries(test_missing_inputs ${cpp_typesupport_target} ${GEOGRAPHIC_LIB} Eigen3::Eigen)
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_copyright_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)

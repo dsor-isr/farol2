@@ -43,6 +43,6 @@ In practice, this acts like a sample-and-hold stage: each tick uses the latest a
 ## Notes
 
 - `measurements` controls which sensor topics `filter_node` subscribes to.
-- `plugins.sample_and_hold.initializer_measurements` controls which measurements must arrive before this filter is considered initialized. When omitted, it defaults to `measurements`.
-- Freshness gating is done by `filter_node` before filter execution (timeouts), not inside this filter.
+- `plugins.sample_and_hold.initializer_measurements` controls which valid measurements must be accepted before this filter is considered initialized. When omitted, it defaults to `measurements`. An IMU initializer requires valid orientation and angular velocity.
+- Invalid measurements leave previously accepted values unchanged. Fields with no accepted source remain NaN; no freshness timeout is applied.
 - It does not estimate hidden states; it only maps measurements.

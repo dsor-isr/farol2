@@ -216,15 +216,31 @@ void YawRateEkfFilter::update(Eigen::Vector4d & x, Eigen::Matrix4d & P, const Ei
 
 void YawRateEkfFilter::compute(double dt_s, const MeasurementSnapshot & m, State & s)
 {
-  const double dt = std::max(0.0, dt_s);
-  if (dt <= 0.0) {
+  if (!std::isfinite(dt_s) || dt_s <= 0.0 ||
+    !s.velocity_through_water_body.head<2>().allFinite() ||
+    s.control_surface_angle.empty() || !std::isfinite(s.control_surface_angle.front()))
+  {
     return;
   }
+  const double dt = dt_s;
 
   // Measurement: IMU yaw-rate (rad/s).
-  const bool has_imu = (m.imu != nullptr);
-  double z_r = 0.0;
-  double z_yaw = 0.0;
+  bool has_imu = false;
+  if (m.imu != nullptr) {
+    const auto & q = m.imu->orientation;
+    const double norm_sq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+    has_imu = m.imu->orientation_covariance[0] != -1.0 &&
+      m.imu->angular_velocity_covariance[0] != -1.0 &&
+      std::isfinite(norm_sq) && norm_sq > 1e-24 &&
+      std::isfinite(m.imu->angular_velocity.z);
+  }
+  if (!initialized_ && !has_imu &&
+    (!std::isfinite(s.angular_velocity(2)) || !std::isfinite(s.attitude(2))))
+  {
+    return;
+  }
+  double z_r = State::unavailable;
+  double z_yaw = State::unavailable;
   if (has_imu) {
     yaw_rate_maf_.step(m.imu->angular_velocity.z);
     z_r = yaw_rate_maf_.y();
@@ -235,14 +251,7 @@ void YawRateEkfFilter::compute(double dt_s, const MeasurementSnapshot & m, State
   }
 
   // Input torque from control surface angle + fluid velocity estimate.
-  double control_surface_angle = 0.0;
-  if (m.control_surface_angle != nullptr &&
-    !m.control_surface_angle->angle.empty())
-  {
-    control_surface_angle =
-      farol2_utils::deg2rad(m.control_surface_angle->angle.front());
-  }
-  const double tau_r = get_torque(control_surface_angle, s.velocity_through_water_body, x_(0));
+  const double control_surface_angle = farol2_utils::deg2rad(s.control_surface_angle.front());
 
   if (!initialized_) {
     x_.setZero();
@@ -253,6 +262,7 @@ void YawRateEkfFilter::compute(double dt_s, const MeasurementSnapshot & m, State
     initialized_ = true;
     history_.clear();
   }
+  const double tau_r = get_torque(control_surface_angle, s.velocity_through_water_body, x_(0));
 
   // 1) Predict current step and append to history.
   Eigen::Vector4d x_pred = x_;

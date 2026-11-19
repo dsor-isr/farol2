@@ -40,6 +40,9 @@ void GnssSensor::publish(const SensorState & sample) {
   sensor_msgs::msg::NavSatFix fix;
   fix.header.stamp = sample.stamp;
   fix.header.frame_id = frame_;
+  // Match the GPS driver's fix-quality convention: 4 = RTK fixed.
+  fix.status.status = 4;
+  fix.status.service = sensor_msgs::msg::NavSatStatus::SERVICE_GPS;
   GeographicLib::UTMUPS::Reverse(utm_zone_, northp_, east, north, fix.latitude, fix.longitude);
   fix.altitude = origin_altitude_ - position.z();
   fix_pub_->publish(fix);

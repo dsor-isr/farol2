@@ -38,7 +38,7 @@
       sensor:
         gnss:
           frame: gnss_link
-          measure_velocity_over_ground: false
+          measure_velocity_over_ground: true
           measure_utm_ned: false
           noise_enabled: false
           position_noise:
