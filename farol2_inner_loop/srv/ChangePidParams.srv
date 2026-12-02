@@ -1,3 +1,4 @@
+# Tune one scalar PID channel; this interface does not configure other controller types.
 string controller
 float64 kp
 float64 ki

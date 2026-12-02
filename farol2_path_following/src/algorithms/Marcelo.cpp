@@ -1,9 +1,11 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "Marcelo.h"
 
 /* The constructor for the Marcelo Path Following Controller */
 Marcelo::Marcelo(double delta, double kk[2], double kz, double k_pos, double k_currents, double rd[3], double d[3], 
-                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub, 
+                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub,
                  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub, 
                  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr currents_estimation_x_pub, 
                  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr currents_estimation_y_pub) {
@@ -179,11 +181,16 @@ void Marcelo::publish_private(){
   std_msgs::msg::Float32 msg;
     
   /* Publish the control references */
-  msg.data = this->desired_surge_;
-  this->surge_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = this->desired_surge_;
+  velocity_ref.y = std::numeric_limits<double>::quiet_NaN();
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
 
-  msg.data = this->desired_yaw_rate_ / 180 * M_PI;
-  this->yaw_rate_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 yaw_rate_ref;
+  yaw_rate_ref.x = yaw_rate_ref.y = std::numeric_limits<double>::quiet_NaN();
+  yaw_rate_ref.z = this->desired_yaw_rate_ / 180 * M_PI;
+  yaw_rate_pub_->publish(yaw_rate_ref);
 
   /* Publish the virtual targets value */
   msg.data = this->gamma_;

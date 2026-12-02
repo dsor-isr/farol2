@@ -116,7 +116,9 @@ class AllocationNode : public rclcpp::Node {
 
     AllocationType allocation_type_{AllocationType::THRUST};  ///< Selected actuator allocation mode.
     bool allocation_ready_{false};  ///< Whether TF-based allocation is initialised.
-    bool open_loop_{false};  ///< Whether RPM publication is disabled in rudder mode.
+    farol2_interfaces::msg::ThrusterRPM direct_rpm_;
+    std::optional<rclcpp::Time> direct_rpm_stamp_;
+    rclcpp::Subscription<farol2_interfaces::msg::ThrusterRPM>::SharedPtr direct_rpm_sub_;
     int mission_status_{0};  ///< Latest mission activation status.
 
     std::string base_frame_;  ///< Body frame used for thruster geometry.

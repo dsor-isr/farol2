@@ -5,6 +5,11 @@
  * the constructor of the PathNode class upon creation
  */
 void PathFollowingNode::initialiseServices() {
+  // Responses must be processed independently of the Start service callback.
+  inner_loop_client_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false);
+  inner_loop_modes_client_ = create_client<farol2_inner_loop::srv::SetModes>(
+    "inner_loop_set_modes", rclcpp::ServicesQoS(), inner_loop_client_group_);
+
   /* Advertise the services */
   this->pf_start_srv_ = create_service<farol2_path_following::srv::StartPF>(
                           SERVICE_START_PF,
@@ -85,6 +90,40 @@ void PathFollowingNode::initialiseServices() {
 
 }
 
+bool PathFollowingNode::selectHorizontalVelocityMode() {
+  if (inner_loop_velocity_mode_.empty() ||
+      std::chrono::steady_clock::now() - inner_loop_status_received_ > std::chrono::seconds(2)) {
+    RCLCPP_WARN(get_logger(), "Cannot start path following: fresh inner-loop status unavailable.");
+    return false;
+  }
+  auto mode = inner_loop_velocity_mode_;
+  if (mode == "velocity_water_3d") mode = "velocity_water_2d";
+  else if (mode == "velocity_ground_3d") mode = "velocity_ground_2d";
+  // Open-loop and survey-speed already ignore heave; preserve their semantics.
+  if (!inner_loop_modes_client_->service_is_ready()) {
+    RCLCPP_WARN(get_logger(), "Cannot start path following: inner-loop set_modes unavailable.");
+    return false;
+  }
+  auto request = std::make_shared<farol2_inner_loop::srv::SetModes::Request>();
+  request->velocity_mode = mode;  // Empty attitude/vertical fields preserve their selections.
+  auto future = inner_loop_modes_client_->async_send_request(request);
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_callback_group(inner_loop_client_group_, get_node_base_interface());
+  if (executor.spin_until_future_complete(future, std::chrono::seconds(2)) !=
+      rclcpp::FutureReturnCode::SUCCESS) {
+    inner_loop_modes_client_->remove_pending_request(future);
+    RCLCPP_WARN(get_logger(), "Cannot start path following: inner-loop mode request timed out.");
+    return false;
+  }
+  const auto response = future.get();
+  if (!response->success) {
+    RCLCPP_WARN(get_logger(), "Cannot start path following: %s", response->message.c_str());
+    return false;
+  }
+  RCLCPP_INFO(get_logger(), "Path following selected inner-loop velocity mode '%s'.", mode.c_str());
+  return true;
+}
+
 /* Service to start running the path following algorithm that was chosen
  * previously */
 void PathFollowingNode::StartPFService(const std::shared_ptr<farol2_path_following::srv::StartPF::Request> req,
@@ -94,6 +133,8 @@ void PathFollowingNode::StartPFService(const std::shared_ptr<farol2_path_followi
   /* Check if we have a path following algorithm allocated. If so, start the
    * timer callbacks */
   if (this->pf_algorithm_ != nullptr) {
+    if (!this->timer_->is_canceled()) { res->success = true; return; }
+    if (!selectHorizontalVelocityMode()) { res->success = false; return; }
 
     /* Update the last time the iteration of the path following run */
     this->prev_time_ = this->now();

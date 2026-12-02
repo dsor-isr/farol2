@@ -54,26 +54,6 @@ target_compile_features(${PROJECT_NAME}_controllers PUBLIC cxx_std_17)
 # Node executable
 add_executable(inner_loop_node src/inner_loop_node.cpp)
 
-# Open Loop node executable
-add_executable(open_loop src/open_loop.cpp)
-
-ament_target_dependencies(
-  open_loop
-  rclcpp
-  std_msgs
-  std_srvs
-  farol2_interfaces
-  geometry_msgs
-  farol2_utils
-)
-
-target_include_directories(open_loop PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/rosidl_generator_cpp>
-  $<INSTALL_INTERFACE:include>)
-  
-target_compile_features(open_loop PUBLIC c_std_99 cxx_std_17)
-
 ament_target_dependencies(
   inner_loop_node
   rclcpp
@@ -118,11 +98,6 @@ install(TARGETS
 # Install executable
 install(TARGETS
   inner_loop_node
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(TARGETS
-  open_loop
   DESTINATION lib/${PROJECT_NAME}
 )
 

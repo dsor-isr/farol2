@@ -109,7 +109,7 @@ All names below are under `/<vehicle><id>/`. Loop rate is `node_frequency` (10 H
 | `planning/paths` | `path_following/gamma` (Float32), `nav/filter/state` | `path_following/path_data` (PathData), `path_following/virtual_state` | `ResetPath`, `SetMode`, `SpawnLinePath`, `SpawnArc2DPath`, `SpawnCircle2DPath`, `SpawnBernoulliPath`, `SetConstVdRabbit`, `SetConstVdVehicle` |
 | `path_following` | `nav/filter/state`, `path_following/path_data`, `path_following/vc`, `mission_status` (Int8) | `inner_loop/ref/{surge,sway,yaw,yaw_rate}` (Float32), `path_following/gamma`, `path_following/debug`, `mission_status` | `path_following/{Start,Stop,UpdateGains,ResetVT,Set<Algo>}` |
 | `waypoint` | `nav/filter/state`, `mission_status`, `turn_radius_flag` | `inner_loop/ref/{surge,sway,yaw,yaw_rate}`, `mission_status` | `waypoint/send_wp_{standard,loose,heading}` (SendWpType1) |
-| `inner_loop` | `nav/filter/state`, `inner_loop/ref/<axis>` (Float32) | `allocation/{thrust_x,y,z,torque_x,y,z}` (Float32), `inner_loop/pid/<axis>/debug` | `inner_loop/change_params`, `course_instead_of_yaw` |
+| `inner_loop` | `nav/filter/state`, `inner_loop/ref/<axis>` (Float32) | `allocation/{thrust_x,y,z,torque_x,y,z}` (Float32), `inner_loop/pid/<axis>/debug` | `inner_loop/change_pid_params`, `course_instead_of_yaw` |
 | `inner_loop/open_loop` | `inner_loop/ref/surge`, `mission_status` | `allocation/rpm_command` | - |
 | `actuator_allocation` | `allocation/{thrust,torque}_*`, `nav/filter/state`, `mission_status` | `allocation/rpm_command` (ThrusterRPM), `allocation/control_surface_angle` | - |
 `mission_status` values: 0 idle, 4 waypoint, 6 path following. `/world/sim_clock` publishes `/clock`.

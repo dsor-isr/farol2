@@ -55,16 +55,16 @@ void Waypoint::initialiseSubscribers() {
  * @brief Initialise Publishers
  */
 void Waypoint::initialisePublishers() {
-  yaw_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  yaw_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_YAW_REF,
     rclcpp::QoS(1));
-  yaw_rate_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  yaw_rate_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_YAW_RATE_REF,
     rclcpp::QoS(1));
-  u_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  u_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_U_REF,
     rclcpp::QoS(1));
-  v_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  v_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_V_REF,
     rclcpp::QoS(1));
   mission_status_pub_ = create_publisher<std_msgs::msg::Int8>(

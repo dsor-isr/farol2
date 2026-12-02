@@ -9,6 +9,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(farol2_interfaces REQUIRED)
 find_package(farol2_utils REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
@@ -37,6 +38,7 @@ ament_target_dependencies(
   waypoint_node
   rclcpp
   std_msgs
+  geometry_msgs
   farol2_interfaces
   farol2_utils
   Eigen3

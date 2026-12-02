@@ -5,43 +5,49 @@
   inner_loop:
     ros__parameters:
       node_frequency: 10.0
+      vehicle.linear_axes: ['surge', 'sway', 'heave']
+      vehicle.angular_axes: ['roll', 'pitch', 'yaw']
+      startup_modes.velocity: velocity_water_3d
+      startup_modes.attitude: attitude
+      startup_modes.vertical: idle
+      available_modes.velocity: [velocity_ground_2d, velocity_water_2d, velocity_ground_3d, velocity_water_3d, survey_speed_ground]
+      available_modes.attitude: [attitude, survey_course_ground]
+      available_modes.vertical: ['idle', 'depth', 'altitude']
+      nav_timeout: 2.0
       ref_timeout: 2.0 # seconds before resetting reference generator to current state
-      course_instead_of_yaw: false   # set to true to control course angle instead of yaw
-      use_heading_rate_as_yaw_rate: true # set to true to use the heading rate from the nav filter as the yaw rate for feedforward and control, instead of the yaw rate from the IMU (which is typically much noisier)
       lpf_order: 2
       lpf_method: "tustin"
       lpf_design: "bessel"
       
       # Controllers gains and parameters
       surge:
-        enabled: true
-        kp: 10.0
-        ki: 1.0
-        kd: 0.0
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.3 rad/s, operating velocity=0.3; m_eff=38.58, d_lin=14.4613.
+        kp: 2.899700000
+        ki: 3.472200000
+        kd: 0.000000000
         lpf_wc: 31.4 # rad/s
         tau_min: -30.0 # N
         tau_max: 30.0 # N
       sway:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=37.452, d_lin=1.1732.
         debug: false
-        enabled: false
-        kp: 10.0
-        ki: 1.0
-        kd: 0.0
+        kp: 10.062400000
+        ki: 1.498080000
+        kd: 0.000000000
         lpf_wc: 31.4 # rad/s
         tau_min: -30.0 # N
         tau_max: 30.0 # N
       heave:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=41.4081, d_lin=1.113.
         debug: true
-        enabled: true
-        kp: 22.0
-        ki: 0.0
-        kd: 0.0
+        kp: 11.309430000
+        ki: 1.656324000
+        kd: 0.000000000
         lpf_wc: 6.28 # rad/s
         tau_min: -6.0 # N
         tau_max: 6.0 # N
       depth:
         debug: false
-        enabled: false
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
@@ -54,7 +60,6 @@
         tau_max: 6.0 # N
       altitude:
         debug: false
-        enabled: false
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
@@ -66,15 +71,15 @@
         tau_min: -6.0 # N
         tau_max: 6.0 # N
       yaw:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=1.245, d_lin=0.5.
         debug: true
-        enabled: true
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
         rate_limit: 6.0 # deg/s
-        kp: 22.0
-        ki: 0.0
-        kd: 0.0 #47.6
+        kp: 0.610050000
+        ki: 0.074700000
+        kd: 1.741000000
         kffv_lin: 0.0
         kffv_sq: 0.0
         kffa: 0.0
@@ -83,42 +88,54 @@
         tau_min: -6.0  # N.m (actual in simulation is 5.93)
         tau_max: 6.0 # N.m
       pitch:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=1.245, d_lin=0.5.
         debug: false
-        enabled: false
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
         rate_limit: 6.0 # deg/s
-        kp: 22.0
-        ki: 0.0
-        kd: 0.0
+        kp: 0.610050000
+        ki: 0.074700000
+        kd: 1.741000000
         lpf_wc: 6.28 # rad/s
         tau_min: -6.0 # N.m
         tau_max: 6.0 # N.m
       roll:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=1.21, d_lin=0.5.
         debug: false
-        enabled: false
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
         rate_limit: 6.0 # deg/s
-        kp: 22.0
-        ki: 0.0
-        kd: 0.0
+        kp: 0.592900000
+        ki: 0.072600000
+        kd: 1.678000000
         lpf_wc: 6.28 # rad/s
         tau_min: -6.0 # N.m
         tau_max: 6.0 # N.m
       yaw_rate:
-        enabled: true
-        kp: 1.0
-        ki: 1.0
-        kd: 0.0
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.3 rad/s, operating velocity=0; m_eff=1.245, d_lin=0.5.
+        kp: 0.060250000
+        ki: 0.112050000
+        kd: 0.000000000
         lpf_wc: 31.4 # rad/s
         tau_min: -10.0 # N.m
         tau_max: 10.0 # N.m
 
-  open_loop:
-    ros__parameters:
-      surge:
-        enabled: false
-        gain: 2000.0 # surge m/s to rpms
+      roll_rate:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.3 rad/s, operating velocity=0; m_eff=1.21, d_lin=0.5.
+        kp: 0.044500000
+        ki: 0.108900000
+        kd: 0.000000000
+        lpf_wc: 6.28
+        tau_min: -6.0
+        tau_max: 6.0
+
+      pitch_rate:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.3 rad/s, operating velocity=0; m_eff=1.245, d_lin=0.5.
+        kp: 0.060250000
+        ki: 0.112050000
+        kd: 0.000000000
+        lpf_wc: 6.28
+        tau_min: -6.0
+        tau_max: 6.0

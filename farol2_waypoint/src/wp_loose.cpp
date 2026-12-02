@@ -1,7 +1,9 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "wp_loose.h"
 
-WpLoose::WpLoose(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub,
-                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub)
+WpLoose::WpLoose(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub)
       : surge_pub_(surge_pub), yaw_pub_(yaw_pub) {}
 
 void WpLoose::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_flag) {
@@ -85,13 +87,17 @@ void WpLoose::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_fla
   }
 
   void WpLoose::publish() {
-    std_msgs::msg::Float32 msg;
 
-    msg.data = getSurgeOut();
-    surge_pub_->publish(msg);
+    geometry_msgs::msg::Vector3 velocity_ref;
+    velocity_ref.x = getSurgeOut();
+    velocity_ref.y = std::numeric_limits<double>::quiet_NaN();
+    velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+    surge_pub_->publish(velocity_ref);
 
-    msg.data = getYawOut();
-    yaw_pub_->publish(msg);
+    geometry_msgs::msg::Vector3 yaw_ref;
+    yaw_ref.x = yaw_ref.y = std::numeric_limits<double>::quiet_NaN();
+    yaw_ref.z = getYawOut();
+    yaw_pub_->publish(yaw_ref);
   }
 
-  
+
