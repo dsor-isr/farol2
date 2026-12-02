@@ -1,0 +1,10 @@
+# Empty fields leave the selection unchanged. All changes are atomic.
+# Velocity feedback mode or open_loop (velocity_ref.x is RPM fraction [0, 1]).
+string velocity_mode
+# attitude or survey_course_ground (body rates override either automatically)
+string attitude_mode
+# depth, altitude, idle
+string vertical_mode
+---
+bool success
+string message

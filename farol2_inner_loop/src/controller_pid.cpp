@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iostream>
+#include <stdexcept>
 #include <farol2_utils/angles.hpp>
 
 namespace farol_control {
@@ -13,6 +13,12 @@ void ControllerPID::configure(double kp, double ki, double kd,
                               bool delta_implementation, 
                               bool wrapToPi,
                               double state_rate_diff_wc) {
+  if (!std::isfinite(kp) || !std::isfinite(ki) || !std::isfinite(kd) ||
+      !std::isfinite(kffv_lin) || !std::isfinite(kffv_sq) || !std::isfinite(kffa) ||
+      !std::isfinite(tau_min) || !std::isfinite(tau_max) || tau_min >= tau_max ||
+      !std::isfinite(state_rate_diff_wc) || state_rate_diff_wc <= 0.0) {
+    throw std::invalid_argument("Invalid PID gains, output limits or derivative cutoff");
+  }
   /* Set parameters */
   kp_ = kp;
   ki_ = ki;
@@ -26,6 +32,7 @@ void ControllerPID::configure(double kp, double ki, double kd,
   delta_implementation_ = delta_implementation;
   state_rate_diff_wc_ = std::max(state_rate_diff_wc, 1e-6);
   configured_ = true;
+  reset();
 }
 
 // overloads for being able to use less parameters 
@@ -69,6 +76,8 @@ double ControllerPID::differentiateState(double state, double dt) {
 }
 
 double ControllerPID::callController(double state, double state_ref, double dref, double ddref, double dt) {
+  if (!std::isfinite(state) || !std::isfinite(state_ref) ||
+      !std::isfinite(dref) || !std::isfinite(ddref) || !std::isfinite(dt) || dt <= 0.0) return 0.0;
   const double state_rate = differentiateState(state, dt);
   return callControllerImpl(state, state_ref, state_rate, dref, ddref, dt);
 }
@@ -81,7 +90,9 @@ double ControllerPID::callController(double state, double state_ref, double stat
 // Delta implementation for PID
 double ControllerPID::callControllerImpl(double state, double state_ref, double state_rate,
                                          double dref, double ddref, double dt) {
-  if (!configured_ || dt <= 0.0) return 0.0;
+  if (!configured_ || !std::isfinite(dt) || dt <= 0.0 ||
+      !std::isfinite(state) || !std::isfinite(state_ref) || !std::isfinite(state_rate) ||
+      !std::isfinite(dref) || !std::isfinite(ddref)) return 0.0;
   state_rate_raw_ = state_rate;
   state_ = state;
   ref_ = state_ref;
@@ -106,7 +117,8 @@ double ControllerPID::callControllerImpl(double state, double state_ref, double 
   // error_rate_ =  0.0- dref_;
   
   // Manual derivaties of everything because delta implementation
-  error_dot_ = (error_ - error_prev_) / dt; // this is outside so we dont miss the initial step so that delta behaves more like tradition pid
+  // Keep the P increment equal to the change in wrapped proportional error.
+  error_dot_ = (error_ - error_prev_) / dt;
   if (!first_it_) {
     // Compute derivative of all terms except the integral
     state_rate_dot_ = (state_rate_used - state_rate_prev_) / dt;
@@ -116,40 +128,37 @@ double ControllerPID::callControllerImpl(double state, double state_ref, double 
   } else
     first_it_ = false;  // Reset first iteration flag
 
-  ////     PID using Delta Implementation   ////
-  if(delta_implementation_){
-    // Add all PID terms + drag compensation
-    tau_d_ = -ki_ * error_ - kp_ * error_dot_ - kd_ * error_rate_dot_ + kffv_lin_ * state_rate_dot_ + kffv_sq_ * state_rate_dot_ * abs(state_rate_dot_) + kffa_*ddref_dot_;
-
-    // for debug only
-    p_term_ = -kp_ * error_dot_*dt;
-    i_term_ = -ki_ * error_*dt;
-    d_term_ = -kd_ * error_rate_dot_ + kffv_lin_ * state_rate_dot_ + kffv_sq_ * state_rate_dot_ * abs(state_rate_dot_)*dt;
-
-    // Anti-windup 
-    Ka_ = 1.0 / dt;
+  // Drag feed-forward uses measured state rate (e.g. heading rate for yaw).
+  ff_term_ = kffv_lin_ * state_rate_used_ +
+             kffv_sq_ * state_rate_used_ * std::abs(state_rate_used_) + kffa_ * ddref_;
+  Ka_ = 1.0 / dt;
+  if (delta_implementation_) {
+    // Integrate the increments of P, D and feed-forward, plus the I input.
+    p_term_ = -kp_ * error_dot_ * dt;
+    i_term_ = -ki_ * error_ * dt;
+    d_term_ = -kd_ * error_rate_dot_ * dt;
+    const double ff_step = ff_term_ - ff_prev_;
+    tau_d_ = (p_term_ + i_term_ + d_term_ + ff_step) / dt;
     tau_dot_ = tau_d_ - Ka_ * (tau_prev_ - tau_sat_prev_);
     tau_ = tau_prev_ + tau_dot_ * dt;
-    tau_sat_ = std::clamp(tau_, tau_min_, tau_max_);
-  }
-  ////    Traditional PID with integral anti-windup   ////
-  else{
-    // integral term with anti-windup
-    tau_d_ = -ki_*error_;
-    Ka_ = 1.0/dt;
-    tau_dot_ = tau_d_ - Ka_*(tau_prev_ - tau_sat_prev_);
-    if(abs(tau_)<tau_max_/2)
-      i_term_ = i_term_ + tau_dot_*dt ;
-    
+  } else {
     p_term_ = -kp_ * error_;
     d_term_ = -kd_ * error_rate_;
-    
-    // add all pid terms
-    tau_ =  p_term_ + i_term_ + d_term_;
-
-    // antiwindup saturation
-    tau_sat_ = std::clamp(tau_, tau_min_, tau_max_);
+    // Conditional integration: block only increments that deepen saturation.
+    // Recovery remains possible with asymmetric limits and at full thrust.
+    const double integral_step = -ki_ * error_ * dt;
+    const double candidate = p_term_ + i_term_ + integral_step + d_term_ + ff_term_;
+    if (!((candidate > tau_max_ && integral_step > 0.0) ||
+          (candidate < tau_min_ && integral_step < 0.0))) {
+      i_term_ += integral_step;
+    }
+    tau_ = p_term_ + i_term_ + d_term_ + ff_term_;
+    tau_d_ = -ki_ * error_;
+    tau_dot_ = (tau_ - tau_prev_) / dt;
   }
+  tau_sat_ = std::clamp(tau_, tau_min_, tau_max_);
+  output_ = tau_sat_;
+  ff_prev_ = ff_term_;
 
   // Set prev values 
   error_prev_ = error_;
@@ -164,6 +173,17 @@ double ControllerPID::callControllerImpl(double state, double state_ref, double 
 }
 
 
+void ControllerPID::reset() {
+  first_it_ = true;
+  state_ = ref_ = dref_ = ddref_ = 0.0;
+  p_term_ = i_term_ = d_term_ = ff_term_ = ff_prev_ = 0.0;
+  error_ = error_rate_ = error_dot_ = error_rate_dot_ = 0.0;
+  state_rate_raw_ = state_rate_used_ = state_used_for_control_ = ref_used_for_control_ = 0.0;
+  state_rate_dot_ = ddref_dot_ = state_dot_ = state_rate_diff_prev_ = 0.0;
+  state_prev_ = state_rate_prev_ = error_prev_ = error_rate_prev_ = ddref_prev_ = 0.0;
+  Ka_ = tau_d_ = tau_dot_ = tau_ = tau_prev_ = tau_sat_ = tau_sat_prev_ = output_ = 0.0;
+}
+
 void ControllerPID::setGains(double kp, double ki, double kd, double kffv_lin, double kffv_sq, double kffa) {
   kp_ = kp;
   ki_ = ki;
@@ -171,7 +191,7 @@ void ControllerPID::setGains(double kp, double ki, double kd, double kffv_lin, d
   kffv_lin_ = kffv_lin;
   kffv_sq_ = kffv_sq;
   kffa_ = kffa;
-  i_term_ = 0.0; // reset integral term when gains are changed to avoid spikes
+  reset();
 }
 
 }  // namespace farol_control

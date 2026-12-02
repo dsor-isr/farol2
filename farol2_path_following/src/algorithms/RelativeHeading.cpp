@@ -1,10 +1,12 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "RelativeHeading.h"
 
 /* The constructor for the RelativeHeading Path Following Controller */
 RelativeHeading::RelativeHeading(double kx, double ky, double kz, const Eigen::Vector2d &p_sat, double yaw_offset, 
-                                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-                                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub, 
-                                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub, 
+                                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+                                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub,
+                                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
                                  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub) {
 
     /* Initiate the gains of the controller */
@@ -85,7 +87,7 @@ void RelativeHeading::callPFController(double dt) {
     ep_aux << this->p_sat_[0]*std::tanh(ep[0]/this->p_sat_[0]), this->p_sat_[1]*std::tanh(ep[1]/this->p_sat_[1]);
     ud = -(K_gain * ep_aux) + (Rbi * d_pd * vd);
 
-    
+
     /* Save the control values to be published later */
     this->desired_surge_ = ud[0];
     this->desired_sway_ = ud[1];
@@ -129,14 +131,16 @@ void RelativeHeading::publish_private(){
     std_msgs::msg::Float32 msg;
 
     /* Publish the control references */
-    msg.data = this->desired_surge_;
-    this->surge_pub_->publish(msg);
+    geometry_msgs::msg::Vector3 velocity_ref;
+    velocity_ref.x = this->desired_surge_;
+    velocity_ref.y = this->desired_sway_;
+    velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+    surge_pub_->publish(velocity_ref);
 
-    msg.data = this->desired_sway_;
-    this->sway_pub_->publish(msg);
-
-    msg.data = this->desired_yaw_;
-    this->yaw_pub_->publish(msg);
+    geometry_msgs::msg::Vector3 yaw_ref;
+    yaw_ref.x = yaw_ref.y = std::numeric_limits<double>::quiet_NaN();
+    yaw_ref.z = this->desired_yaw_;
+    yaw_pub_->publish(yaw_ref);
 
     /* Publish the virtual targets value */
     msg.data = this->gamma_;

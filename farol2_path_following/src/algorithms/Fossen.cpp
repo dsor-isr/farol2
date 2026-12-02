@@ -1,7 +1,9 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "Fossen.h"
 
-Fossen::Fossen(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-               rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub, 
+Fossen::Fossen(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+               rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
                rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client) :
   surge_pub_(surge_pub),
   yaw_pub_(yaw_pub),
@@ -65,14 +67,18 @@ void Fossen::callPFController(double dt) {
 
 /* Method to publish the control data */
 void Fossen::publish_private() {
-  std_msgs::msg::Float32 msg;
  
   /* Publish the control references */
-  msg.data = this->desired_surge_;
-  this->surge_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = this->desired_surge_;
+  velocity_ref.y = std::numeric_limits<double>::quiet_NaN();
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
 
-  msg.data = this->desired_yaw_ / 180 * M_PI;
-  this->yaw_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 yaw_ref;
+  yaw_ref.x = yaw_ref.y = std::numeric_limits<double>::quiet_NaN();
+  yaw_ref.z = this->desired_yaw_ / 180 * M_PI;
+  yaw_pub_->publish(yaw_ref);
 }
 
 /* Method that will run in the first iteration of the algorithm */

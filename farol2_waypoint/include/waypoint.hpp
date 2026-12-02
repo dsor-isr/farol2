@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include <cstdio>
 #include <chrono>
@@ -59,10 +60,10 @@ private:
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr turn_radius_flag_sub_; ///< turn radius limiter flag subscriber
 
   /* Publishers */
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_ref_pub_;      ///< sway publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_ref_pub_; ///< yaw rate publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr u_ref_pub_;        ///< surge publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr v_ref_pub_;        ///< sway publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_ref_pub_;      ///< sway publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_ref_pub_; ///< yaw rate publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr u_ref_pub_;        ///< surge publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr v_ref_pub_;        ///< sway publisher
   rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_; ///< mission_status publisher
 
   /* Services */

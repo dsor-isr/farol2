@@ -19,7 +19,6 @@
             min: -36.0 # [deg]
           cm_distance: 4.0 # [m]
         thrusters:
-          open_loop: true
           base_frame: "base_link"
           frames:
             # Port, starboard; thrust_rudder sends only surge to this pair.

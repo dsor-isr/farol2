@@ -74,20 +74,22 @@ def generate_launch_description():
     parameters=params,
     remappings=[
       # Subscribers
+      ('inner_loop_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/status')]),
       ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
       ('state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
       ('path_data', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/path_data')]),
       ('vc', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/vc')]),
       # Publishers
-      ('surge', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/surge')]),
-      ('sway', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/sway')]),
-      ('yaw', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/yaw')]),
-      ('yaw_rate', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/yaw_rate')]),
+      ('surge', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/velocity')]),
+      ('sway', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/velocity')]),
+      ('yaw', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/attitude')]),
+      ('yaw_rate', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/angular_velocity')]),
       ('rabbit', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/gamma')]),
       ('observer_x', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/current/x')]),
       ('observer_y', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/current/y')]),
       ('pfollowing_debug', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/debug')]),
       # Services
+      ('inner_loop_set_modes', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/set_modes')]),
       # Service names to start and stop the path following algorithm
       ('start_pf', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/Start')]),
       ('stop_pf', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/Stop')]),

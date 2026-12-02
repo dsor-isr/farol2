@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include "PathFollowing.h"
 
@@ -32,9 +33,9 @@ public:
      * @param rabbit_pub The ROS rabbit publisher
      */
     RelativeHeading(double kx, double ky, double kz, const Eigen::Vector2d &p_sat, double yaw_offset, 
-                    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-                    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub, 
-                    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub, 
+                    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+                    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub,
+                    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
                     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub);
 
     /**
@@ -115,9 +116,9 @@ private:
     /**
      * @brief ROS publishers to publish the data
      */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub_;
     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub_;
 };
 

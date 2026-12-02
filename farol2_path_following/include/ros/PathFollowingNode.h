@@ -1,5 +1,7 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 
+#include <chrono>
 #include <math.h>
 #include <stdlib.h>
 #include <string>
@@ -15,6 +17,8 @@
 
 /* Messages used to receive data from the vehicle and from the path */
 #include "farol2_interfaces/msg/navigation_state.hpp"
+#include "farol2_inner_loop/msg/inner_loop_status.hpp"
+#include "farol2_inner_loop/srv/set_modes.hpp"
 #include "farol2_planning/msg/path_data.hpp"
 #include "farol2_path_following/msg/pf_debug.hpp"
 
@@ -163,6 +167,12 @@ class PathFollowingNode : public rclcpp::Node {
     /**
      * @brief ROS Services auxiliary to the path following 
      */
+    bool selectHorizontalVelocityMode();
+    rclcpp::Client<farol2_inner_loop::srv::SetModes>::SharedPtr inner_loop_modes_client_;
+    rclcpp::CallbackGroup::SharedPtr inner_loop_client_group_;
+    rclcpp::Subscription<farol2_inner_loop::msg::InnerLoopStatus>::SharedPtr inner_loop_status_sub_;
+    std::string inner_loop_velocity_mode_;
+    std::chrono::steady_clock::time_point inner_loop_status_received_{};
     rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr set_path_mode_client_;
     rclcpp::Client<farol2_waypoint::srv::SendWpType1>::SharedPtr wp_standard_client_;
     rclcpp::Client<farol2_planning::srv::ResetPath>::SharedPtr reset_path_client_;
@@ -171,6 +181,7 @@ class PathFollowingNode : public rclcpp::Node {
     /**
      * @brief ROS publishers attributes
      */
+    std::vector<rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr> reference_publishers_;
     std::vector<rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr> publishers_;
     rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_;
 

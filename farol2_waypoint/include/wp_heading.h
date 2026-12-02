@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include <wp_controller.h>
 
@@ -8,17 +9,17 @@
  */
 class WpHeading : public WaypointController {
 private:
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub_;
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub_;
 
   void calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_flag);
 
   void publish();
 
 public:
-  WpHeading(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-            rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub,
-            rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub);
+  WpHeading(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+            rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub,
+            rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub);
   virtual ~WpHeading() {}
 };

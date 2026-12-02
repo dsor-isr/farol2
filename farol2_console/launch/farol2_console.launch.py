@@ -139,6 +139,6 @@ def generate_launch_description():
     config_to_use,
     # nodes
     console_parser_node,
-    console_server_node,
-    nav2console_state_node
+    # console_server_node,
+    # nav2console_state_node
   ])

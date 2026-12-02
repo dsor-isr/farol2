@@ -5,8 +5,18 @@
   inner_loop:
     ros__parameters:
       node_frequency: 10.0
+      vehicle.linear_axes: ['surge']
+      vehicle.angular_axes: ['yaw']
+      startup_modes.velocity: open_loop
+      startup_modes.attitude: attitude
+      startup_modes.vertical: idle
+      open_loop.max_rpm: [2200.0, 2200.0]
+      open_loop.require_mission_active: true
+      available_modes.velocity: [open_loop, velocity_ground_2d, velocity_water_2d, velocity_ground_3d, velocity_water_3d, survey_speed_ground]
+      available_modes.attitude: [attitude, survey_course_ground]
+      available_modes.vertical: ['idle']
+      nav_timeout: 2.0
       ref_timeout: 2.0 # seconds before resetting reference generator to current state
-      course_instead_of_yaw: false   # set to true to control course angle instead of yaw
       lpf_order: 3
       lpf_method: "tustin"
       lpf_design: "bessel"
@@ -38,15 +48,15 @@
 
       ## Simple pid
       yaw:
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=88.4788, d_lin=14.3341.
         debug: true
-        enabled: true
         delta_implementation: false
         use_ref_lpf: true
         use_rate_limiter: true
         rate_limit: 4.0 # deg/s
-        kp: 9.504000 
-        ki: 0.616000 
-        kd: 73.920000
+        kp: 43.354631600
+        ki: 5.308730400
+        kd: 144.927860000
         kffv_lin: 0.0
         kffv_sq: 0.0
         kffa: 0.0
@@ -59,9 +69,10 @@
 #   SURGE   #
 #############
       surge:
-        enabled: false
-        kp: 10.0
-        ki: 1.0
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0.3; m_eff=3100, d_lin=57.7362.
+        kd: 0.000000000
+        kp: 872.263800000
+        ki: 124.000000000
         lpf_wc: 31.4 # rad/s
         tau_min: -30.0 # N
         tau_max: 30.0 # N
@@ -70,15 +81,10 @@
 #   YAW RATE   #
 ################
       yaw_rate:
-        enabled: false
-        kp: 1.0
-        ki: 1.0
+        # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=88.4788, d_lin=14.3341.
+        kd: 0.000000000
+        kp: 12.209600000
+        ki: 3.539153600
         lpf_wc: 31.4 # rad/s
         tau_min: -10.0 # N.m
         tau_max: 10.0 # N.m
-
-  open_loop:
-    ros__parameters:
-      surge:
-        enabled: true
-        gain: 2200.0 # surge m/s to rpms (basically max_rpms)
