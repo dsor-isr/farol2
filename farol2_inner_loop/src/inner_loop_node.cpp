@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <farol2_utils/angles.hpp>
 
@@ -87,7 +88,7 @@ InnerLoopNode::InnerLoopNode() : Node("inner_loop", rclcpp::NodeOptions()
     "thrust_x", "thrust_y", "thrust_z", "torque_x", "torque_y", "torque_z"};
   for (size_t i = 0; i < 6; ++i)
     outputs_[i] = create_publisher<std_msgs::msg::Float32>(topics[i], 1);
-  rpm_ = create_publisher<farol2_interfaces::msg::ThrusterRPM>("rpm_request", 1);
+  rpm_ = create_publisher<farol2_interfaces::msg::ThrusterRPM>("rpm_command", 1);
   mission_ = create_subscription<std_msgs::msg::Int8>("mission_status", 1,
     [this](const std_msgs::msg::Int8 &msg) { mission_status_ = msg.data; });
   status_ = create_publisher<farol2_inner_loop::msg::InnerLoopStatus>(
@@ -191,9 +192,10 @@ void InnerLoopNode::setModes(const std::shared_ptr<farol2_inner_loop::srv::SetMo
   if (v != velocity_mode_) {
     clear(linear);
     if (velocity_mode_ == "open_loop") {
-      farol2_interfaces::msg::ThrusterRPM release;
-      release.header.stamp = now();
-      rpm_->publish(release);  // Empty vector releases the allocator RPM override.
+      farol2_interfaces::msg::ThrusterRPM stopped;
+      stopped.header.stamp = now();
+      stopped.rpm.assign(open_loop_max_rpm_.size(), 0.0);
+      rpm_->publish(stopped);
     }
   }
   if (a != attitude_mode_) clear(angles);
@@ -258,6 +260,7 @@ void InnerLoopNode::tick() {
     vertical_mode_ = "idle"; vertical_reason_ = "heave_override";
   }
   farol2_inner_loop::msg::InnerLoopStatus status;
+  std::optional<farol2_interfaces::msg::ThrusterRPM> rpm_command;
   status.header.stamp = stamp; status.velocity_mode = velocity_mode_;
   status.attitude_reference_mode = attitude_mode_; status.vertical_mode = vertical_mode_;
   status.vertical_reason = vertical_reason_;
@@ -286,14 +289,8 @@ void InnerLoopNode::tick() {
     status.rpm_active = status.rpm_reason.empty();
     const double fraction = status.rpm_active ? refs_.at("surge").value : 0;
     for (double max_rpm : open_loop_max_rpm_) command.rpm.push_back(fraction * max_rpm);
-    rpm_->publish(command);
+    rpm_command = std::move(command);
     if (status.rpm_active) status.rpm_reason = "open_loop";
-  } else {
-    // Repeat release so startup order or a dropped transition message cannot
-    // leave allocation latched in a previous direct-RPM session.
-    farol2_interfaces::msg::ThrusterRPM release;
-    release.header.stamp = stamp;
-    rpm_->publish(release);
   }
   if (vertical_mode_ != "idle") {
     channel[2] = vertical_mode_;
@@ -317,7 +314,9 @@ void InnerLoopNode::tick() {
     else if (name.empty()) reason = "idle";
     else if (!have_nav_ || nav_age < 0 || nav_age >= nav_timeout_) reason = "navigation_unavailable";
     else if (!(dt > 0 && dt <= 2 / frequency_)) reason = "invalid_dt";
-    else if (!std::isfinite(state[i]) || (measured[i] && !std::isfinite(rate[i]))) reason = "invalid_feedback";
+    // A NaN measured rate uses the PID's state differentiator. The controlled
+    // state must still be finite; infinite measured rates remain invalid.
+    else if (!std::isfinite(state[i]) || (measured[i] && std::isinf(rate[i]))) reason = "invalid_feedback";
     else reason = referenceReason(name);
     if (reason.empty() && i == 0 && velocity_mode_ == "survey_speed_ground" && refs_.at(name).value < 0)
       reason = "negative_speed_magnitude";
@@ -346,6 +345,8 @@ void InnerLoopNode::tick() {
   status.attitude_mode = rate_active ? (attitude_active ? "mixed" : "angular_velocity")
     : (attitude_active ? attitude_mode_ : "idle");
   status_->publish(status);
+  // Announce RPM ownership before publishing a direct open-loop command.
+  if (rpm_command) rpm_->publish(*rpm_command);
 }
 
 int main(int argc, char **argv) {

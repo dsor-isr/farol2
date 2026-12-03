@@ -11,6 +11,6 @@ string[6] source
 bool[6] active
 string[6] reason
 
-# Direct RPM bypass is independent of the six force/torque channels.
+# Direct open-loop RPM output is independent of the six force/torque channels.
 bool rpm_active
 string rpm_reason

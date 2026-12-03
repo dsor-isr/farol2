@@ -76,15 +76,19 @@ double ControllerPID::differentiateState(double state, double dt) {
 }
 
 double ControllerPID::callController(double state, double state_ref, double dref, double ddref, double dt) {
-  if (!std::isfinite(state) || !std::isfinite(state_ref) ||
-      !std::isfinite(dref) || !std::isfinite(ddref) || !std::isfinite(dt) || dt <= 0.0) return 0.0;
-  const double state_rate = differentiateState(state, dt);
-  return callControllerImpl(state, state_ref, state_rate, dref, ddref, dt);
+  return callController(state, state_ref, std::numeric_limits<double>::quiet_NaN(), dref, ddref, dt);
 }
 
 double ControllerPID::callController(double state, double state_ref, double state_rate,
                                      double dref, double ddref, double dt) {
-  return callControllerImpl(state, state_ref, state_rate, dref, ddref, dt);
+  if (!configured_ || !std::isfinite(state) || !std::isfinite(state_ref) ||
+      !std::isfinite(dref) || !std::isfinite(ddref) || !std::isfinite(dt) || dt <= 0.0 ||
+      std::isinf(state_rate)) return 0.0;
+  // Keep the differentiator current even while measured rates are available,
+  // so a NaN rate can fall back without stale derivative history.
+  const double estimated_rate = differentiateState(state, dt);
+  return callControllerImpl(state, state_ref,
+    std::isnan(state_rate) ? estimated_rate : state_rate, dref, ddref, dt);
 }
 
 // Delta implementation for PID
@@ -128,7 +132,7 @@ double ControllerPID::callControllerImpl(double state, double state_ref, double 
   } else
     first_it_ = false;  // Reset first iteration flag
 
-  // Drag feed-forward uses measured state rate (e.g. heading rate for yaw).
+  // Drag feed-forward uses the selected measured or estimated state rate.
   ff_term_ = kffv_lin_ * state_rate_used_ +
              kffv_sq_ * state_rate_used_ * std::abs(state_rate_used_) + kffa_ * ddref_;
   Ka_ = 1.0 / dt;

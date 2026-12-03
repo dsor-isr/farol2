@@ -28,6 +28,7 @@ class ControllerPID {
 
   double callController(double state, double state_ref, double dref, double ddref, double dt);
 
+  // Prefer a finite measured state_rate; NaN selects the filtered state derivative.
   double callController(double state, double state_ref, double state_rate,
         double dref, double ddref, double dt);
 

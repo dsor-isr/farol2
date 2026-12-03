@@ -1,5 +1,4 @@
 #include <chrono>
-#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -124,22 +123,13 @@ void AllocationNode::loadParams() {
 }
 
 void AllocationNode::initialiseSubscribers() {
-	direct_rpm_sub_ = create_subscription<farol2_interfaces::msg::ThrusterRPM>(
-		"rpm_request", rclcpp::QoS(1),
-		[this](const farol2_interfaces::msg::ThrusterRPM &msg) {
-			// Empty requests explicitly return ownership to force allocation.
-			if (msg.rpm.empty()) {
-				if (direct_rpm_stamp_) last_received_.fill(std::nullopt);
-				direct_rpm_stamp_.reset();
-				return;
-			}
-			if (msg.rpm.size() != thruster_frames_.size() ||
-				!std::all_of(msg.rpm.begin(), msg.rpm.end(), [](double rpm) { return std::isfinite(rpm); })) {
-				RCLCPP_WARN_THROTTLE(get_logger(), *clock_, 2000, "Invalid direct RPM request");
-				return;
-			}
-			direct_rpm_ = msg;
-			direct_rpm_stamp_ = clock_->now();
+	inner_loop_status_sub_ = create_subscription<farol2_inner_loop::msg::InnerLoopStatus>(
+		"inner_loop_status", rclcpp::QoS(1).transient_local(),
+		[this](const farol2_inner_loop::msg::InnerLoopStatus &msg) {
+			const bool open_loop = msg.velocity_mode == "open_loop";
+			if (open_loop != open_loop_) last_received_.fill(std::nullopt);
+			open_loop_ = open_loop;
+			inner_loop_status_stamp_ = clock_->now();
 		});
 	thrust_x_sub_ = create_subscription<std_msgs::msg::Float32>(
 		TOPIC_SUB_THRUST_X,
@@ -290,25 +280,27 @@ void AllocationNode::processBodyWrenchRequest(const geometry_msgs::msg::WrenchSt
 		return;
 	}
 
-	if (allocation_type_ == AllocationType::THRUST_RUDDER && mission_status_ == 0) {
+	// The inner loop owns rpm_command in open-loop. If its heartbeat stops,
+	// command zero rather than taking over using old force requests.
+	const bool open_loop_stale = open_loop_ && inner_loop_status_stamp_ &&
+		((clock_->now() - *inner_loop_status_stamp_).seconds() < 0 ||
+		(clock_->now() - *inner_loop_status_stamp_).seconds() >= 2.0 / node_frequency_);
+	if (open_loop_stale ||
+		(allocation_type_ == AllocationType::THRUST_RUDDER && mission_status_ == 0)) {
 		farol2_interfaces::msg::ThrusterRPM stopped;
 		stopped.header.stamp = msg.header.stamp;
 		stopped.rpm.assign(nr_thrusters_, 0.0);
-		rpm_command_pub_->publish(stopped);
+		if (!open_loop_ || open_loop_stale) rpm_command_pub_->publish(stopped);
+		if (control_surface_angle_pub_) {
+			farol2_interfaces::msg::ControlSurfaceAngle neutral;
+			neutral.header.stamp = msg.header.stamp;
+			neutral.angle = {0.0};
+			control_surface_angle_pub_->publish(neutral);
+		}
 		return;
 	}
 
-	// A nonempty direct request owns propulsion until released. On publisher
-	// loss, hold zero rather than falling back to potentially stale forces.
-	if (direct_rpm_stamp_) {
-		auto command = direct_rpm_;
-		command.header.stamp = msg.header.stamp;
-		const double age = (clock_->now() - *direct_rpm_stamp_).seconds();
-		if (age < 0 || age >= 2.0 / node_frequency_)
-			command.rpm.assign(nr_thrusters_, 0.0);
-		rpm_command_pub_->publish(command);
-		if (allocation_type_ == AllocationType::THRUST) return;
-	}
+	if (open_loop_ && allocation_type_ == AllocationType::THRUST) return;
 
 	tau_ << msg.wrench.force.x, msg.wrench.force.y, msg.wrench.force.z,
 					msg.wrench.torque.x, msg.wrench.torque.y, msg.wrench.torque.z;
@@ -322,7 +314,7 @@ void AllocationNode::processBodyWrenchRequest(const geometry_msgs::msg::WrenchSt
 												0.0, 0.0, 0.0;
 		forces_ = static_thruster_allocator_->allocate(tau_common_mode_);
 
-		if (!direct_rpm_stamp_) {
+		if (!open_loop_) {
 			// Closed-loop operation publishes propeller RPM in addition to the rudder command.
 			const auto stamp = msg.header.stamp;
 			std::vector<double> forces_vec(forces_.data(), forces_.data() + forces_.size());

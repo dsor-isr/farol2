@@ -78,7 +78,7 @@ def generate_launch_description():
     parameters=params,
     remappings=[
       # Subscribers
-      ('rpm_request', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/rpm_request')]),
+      ('inner_loop_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/status')]),
       ('thrust_x', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_x')]),
       ('thrust_y', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_y')]),
       ('thrust_z', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_z')]),

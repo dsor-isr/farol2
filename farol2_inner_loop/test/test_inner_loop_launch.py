@@ -6,10 +6,10 @@ import time
 import unittest
 
 from ament_index_python.packages import get_package_prefix
-from farol2_inner_loop.msg import InnerLoopStatus
+from farol2_inner_loop.msg import InnerLoopStatus, PidDebug
 from farol2_inner_loop.srv import ChangePidParams, SetModes
 from farol2_interfaces.msg import NavigationState, ThrusterRPM
-from geometry_msgs.msg import TransformStamped, Vector3
+from geometry_msgs.msg import Vector3
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -19,7 +19,6 @@ import launch_testing.actions
 import pytest
 import rclpy
 from std_msgs.msg import Float32, Int8
-from tf2_ros import StaticTransformBroadcaster
 
 
 @pytest.mark.launch_test
@@ -44,20 +43,16 @@ def generate_test_description():
              name='inner_loop', namespace='asv_test',
              parameters=[LaunchConfiguration('mblack_config')]),
         Node(package='farol2_inner_loop', executable=LaunchConfiguration('node_executable'),
+             name='inner_loop', namespace='fallback_test', parameters=[params, {
+                 'depth.kd': 1., 'altitude.kd': 1., 'yaw.kd': 1.,
+                 'depth.debug': True, 'altitude.debug': True, 'yaw.debug': True,
+             }]),
+        Node(package='farol2_inner_loop', executable=LaunchConfiguration('node_executable'),
              name='inner_loop', namespace='open_test', parameters=[params, {
                  'available_modes.velocity': ['open_loop', 'velocity_water_2d'],
                  'startup_modes.velocity': 'open_loop',
                  'open_loop.max_rpm': [2200., 2200.],
                  'open_loop.require_mission_active': True,
-             }]),
-        Node(package='farol2_allocation', executable='allocation_node',
-             namespace='allocation_test', parameters=[{
-                 'node_frequency': 10., 'allocation.type': 'thrust',
-                 'allocation.thrusters.base_frame': 'test_base',
-                 'allocation.thrusters.frames': ['test_port', 'test_starboard'],
-                 'rpm_conversion.coef_fwd': [0.00000177778, 0., 0.],
-                 'rpm_conversion.coef_bwd': [-0.00000177778, 0., 0.],
-                 'rpm_conversion.max_rpm': 5000., 'rpm_conversion.min_rpm': -5000.,
              }]),
         launch_testing.actions.ReadyToTest(),
     ])
@@ -234,6 +229,106 @@ class TestModes(unittest.TestCase):
         pump()
         value(0, 1.8)
 
+    def test_nan_measured_rates_fall_back_to_state_derivatives(self):
+        node = rclpy.create_node('fallback_probe', namespace='fallback_test')
+        self.addCleanup(node.destroy_node)
+        nav_pub = node.create_publisher(NavigationState, 'nav_state', 1)
+        depth = node.create_publisher(Float32, 'depth_ref', 1)
+        altitude = node.create_publisher(Float32, 'altitude_ref', 1)
+        attitude = node.create_publisher(Vector3, 'attitude_ref', 1)
+        statuses, forces, torques = [], [], []
+        debug = {name: [] for name in ('depth', 'altitude', 'yaw')}
+        node.create_subscription(InnerLoopStatus, 'status', statuses.append, 10)
+        node.create_subscription(Float32, 'thrust_z', forces.append, 10)
+        node.create_subscription(Float32, 'torque_z', torques.append, 10)
+        for name, messages in debug.items():
+            node.create_subscription(PidDebug, 'debug_' + name, messages.append, 10)
+        client = node.create_client(SetModes, 'set_modes')
+        self.assertTrue(client.wait_for_service(timeout_sec=10))
+        nan = float('nan')
+        nav = NavigationState(depth=1., altimeter=4.)
+        nav.velocity_over_ground.z = nan
+        nav.angular_velocity.z = nan
+        nav.attitude.yaw = 20.
+
+        def pump(seconds=.3, navigation=True):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                if navigation:
+                    nav_pub.publish(nav)
+                depth.publish(Float32(data=2.))
+                altitude.publish(Float32(data=2.))
+                attitude.publish(Vector3(x=nan, y=nan, z=30.))
+                rclpy.spin_once(node, timeout_sec=.01)
+                time.sleep(.01)
+
+        def mode(value):
+            future = client.call_async(SetModes.Request(vertical_mode=value))
+            rclpy.spin_until_future_complete(node, future, timeout_sec=3)
+            self.assertTrue(future.done())
+            self.assertTrue(future.result().success)
+
+        pump()
+        mode('depth')
+        pump()
+        self.assertTrue(statuses[-1].active[2])
+        self.assertTrue(statuses[-1].active[5])
+        self.assertAlmostEqual(forces[-1].data, 2.)
+        self.assertAlmostEqual(torques[-1].data, 2 * math.radians(10))
+        self.assertAlmostEqual(debug['depth'][-1].state_rate_used, 0.)
+        nav.depth = 1.2
+        nav.attitude.yaw = 21.
+        pump()
+        self.assertGreater(debug['depth'][-1].state_rate_used, 0.)
+        self.assertGreater(debug['yaw'][-1].state_rate_used, 0.)
+        self.assertLess(forces[-1].data, 1.6)
+        self.assertLess(torques[-1].data, 2 * math.radians(9))
+
+        # A finite measured rate takes precedence immediately.
+        nav.velocity_over_ground.z = .75
+        nav.angular_velocity.z = 5.
+        pump()
+        self.assertAlmostEqual(debug['depth'][-1].state_rate_used, .75)
+        self.assertAlmostEqual(forces[-1].data, .85, places=5)
+        self.assertAlmostEqual(torques[-1].data, 2 * math.radians(9) - math.radians(5))
+        nav.velocity_over_ground.z = nan
+        nav.angular_velocity.z = nan
+        nav.depth = 1.3
+        pump()
+        self.assertTrue(statuses[-1].active[2])
+        self.assertGreater(debug['depth'][-1].state_rate_used, 0.)
+
+        # Altitude's fallback differentiates clearance, preserving its sign.
+        mode('altitude')
+        pump()
+        self.assertAlmostEqual(forces[-1].data, 4.)
+        nav.altimeter = 4.2
+        pump()
+        self.assertGreater(debug['altitude'][-1].state_rate_used, 0.)
+        self.assertGreater(forces[-1].data, 4.4)
+        nav.velocity_over_ground.z = .75
+        pump()
+        self.assertAlmostEqual(debug['altitude'][-1].state_rate_used, -.75)
+        self.assertAlmostEqual(forces[-1].data, 3.65, places=5)
+
+        # NaN rate is optional; infinite rates and missing states still inhibit control.
+        nav.velocity_over_ground.z = float('inf')
+        pump()
+        self.assertFalse(statuses[-1].active[2])
+        self.assertEqual(statuses[-1].reason[2], 'invalid_feedback')
+        nav.velocity_over_ground.z = nan
+        pump()
+        self.assertTrue(statuses[-1].active[2])
+        nav.altimeter = nan
+        pump()
+        self.assertFalse(statuses[-1].active[2])
+        self.assertEqual(statuses[-1].reason[2], 'invalid_feedback')
+        nav.altimeter = 4.2
+        pump()
+        pump(.6, navigation=False)
+        self.assertFalse(statuses[-1].active[2])
+        self.assertEqual(statuses[-1].reason[2], 'navigation_unavailable')
+
     def test_asv_ignores_unavailable_axes(self):
         node = rclpy.create_node('asv_probe', namespace='asv_test')
         self.addCleanup(node.destroy_node)
@@ -256,59 +351,6 @@ class TestModes(unittest.TestCase):
         rclpy.spin_until_future_complete(node, future, timeout_sec=3)
         self.assertFalse(future.result().success)
 
-    def test_allocation_clears_last_command_when_all_inputs_expire(self):
-        node = rclpy.create_node('allocation_probe', namespace='allocation_test')
-        self.addCleanup(node.destroy_node)
-        broadcaster = StaticTransformBroadcaster(node)
-        transforms = []
-        for frame, y in [('test_port', -.3), ('test_starboard', .3)]:
-            transform = TransformStamped()
-            transform.header.stamp = node.get_clock().now().to_msg()
-            transform.header.frame_id = 'test_base'
-            transform.child_frame_id = frame
-            transform.transform.translation.y = y
-            transform.transform.rotation.w = 1.
-            transforms.append(transform)
-        broadcaster.sendTransform(transforms)
-        pub = node.create_publisher(Float32, 'thrust_x', 1)
-        commands = []
-        node.create_subscription(ThrusterRPM, 'rpm_command', commands.append, 10)
-        deadline = time.monotonic() + 10
-        while not commands or not any(abs(rpm) > 1 for rpm in commands[-1].rpm):
-            self.assertLess(time.monotonic(), deadline)
-            pub.publish(Float32(data=10.))
-            rclpy.spin_once(node, timeout_sec=.05)
-            time.sleep(.01)
-        deadline = time.monotonic() + .6
-        while time.monotonic() < deadline:
-            rclpy.spin_once(node, timeout_sec=.05)
-        self.assertTrue(commands[-1].rpm)
-        self.assertTrue(all(abs(rpm) < 1e-6 for rpm in commands[-1].rpm))
-        direct = node.create_publisher(ThrusterRPM, 'rpm_request', 1)
-        end = time.monotonic() + .5
-        while time.monotonic() < end:
-            pub.publish(Float32(data=10.))
-            direct.publish(ThrusterRPM(rpm=[660., 660.]))
-            rclpy.spin_once(node, timeout_sec=.02)
-            time.sleep(.01)
-        self.assertEqual(list(commands[-1].rpm), [660., 660.])
-        end = time.monotonic() + .5
-        while time.monotonic() < end:
-            pub.publish(Float32(data=10.))
-            rclpy.spin_once(node, timeout_sec=.02)
-        self.assertEqual(list(commands[-1].rpm), [0., 0.])
-        # Explicit release restores force allocation.
-        end = time.monotonic() + .5
-        while time.monotonic() < end:
-            direct.publish(ThrusterRPM())
-            pub.publish(Float32(data=10.))
-            rclpy.spin_once(node, timeout_sec=.02)
-        end = time.monotonic() + .3
-        while time.monotonic() < end:
-            pub.publish(Float32(data=10.))
-            rclpy.spin_once(node, timeout_sec=.02)
-        self.assertTrue(any(abs(rpm) > 1 for rpm in commands[-1].rpm))
-
     def test_open_loop_mode(self):
         node = rclpy.create_node('open_probe', namespace='open_test')
         self.addCleanup(node.destroy_node)
@@ -318,7 +360,7 @@ class TestModes(unittest.TestCase):
         nav = node.create_publisher(NavigationState, 'nav_state', 1)
         statuses, rpms, forces = [], [], []
         node.create_subscription(InnerLoopStatus, 'status', statuses.append, 10)
-        node.create_subscription(ThrusterRPM, 'rpm_request', rpms.append, 10)
+        node.create_subscription(ThrusterRPM, 'rpm_command', rpms.append, 10)
         for topic in ('thrust_x', 'thrust_y', 'thrust_z'):
             node.create_subscription(Float32, topic, forces.append, 10)
         client = node.create_client(SetModes, 'set_modes')
@@ -361,7 +403,10 @@ class TestModes(unittest.TestCase):
         self.assertEqual(statuses[-1].rpm_reason, 'reference_timeout')
         mode('velocity_water_2d')
         pump(navigation=True)
-        self.assertFalse(rpms[-1].rpm)  # Explicit bypass release.
+        self.assertEqual(list(rpms[-1].rpm), [0., 0.])  # Stop before handing RPM to allocation.
+        count = len(rpms)
+        pump(navigation=True)
+        self.assertEqual(len(rpms), count)  # No RPM publications in feedback mode.
         self.assertFalse(any(statuses[-1].active))
         pump(Vector3(x=.3, y=0., z=0.), navigation=True)
         self.assertTrue(statuses[-1].active[0])

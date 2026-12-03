@@ -93,6 +93,27 @@ def generate_launch_description():
     ]
   )
 
+  vertical_manager_node = Node(
+    package='farol2_planning',
+    namespace=PathJoinSubstitution([vehicle_ns, 'planning']),
+    executable='vertical_manager_node',
+    name='vertical_manager',
+    output='screen',
+    parameters=[
+      PathJoinSubstitution([
+        FindPackageShare('farol2_planning'), 'config', 'vertical_manager.yaml'
+      ]),
+      *params,
+    ],
+    remappings=[
+      ('depth_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/depth')]),
+      ('altitude_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/altitude')]),
+      ('inner_loop_set_modes', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/set_modes')]),
+      ('inner_loop_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/status')]),
+      ('nav_state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
+    ],
+  )
+
   ######################################################
   # Return launch description with arguments and nodes #
   ######################################################
@@ -104,4 +125,5 @@ def generate_launch_description():
     config_to_use,
     # nodes
     paths_node,
+    vertical_manager_node,
   ])

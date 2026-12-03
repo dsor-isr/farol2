@@ -79,9 +79,9 @@ Disabling `use_ref_lpf` sets both reference derivatives to zero, including when
 the rate limiter is enabled.
 
 Attitude PIDs receive the corresponding p/q/r measurement as $v$. Depth receives
-body-z ground velocity and altitude receives its negative. Course and velocity
-PIDs estimate the rate of their controlled state using the filtered
-differentiator:
+body-z ground velocity and altitude receives its negative. If a measured rate
+is NaN, the PID falls back to differentiating its controlled state. Course and
+velocity PIDs also estimate their state rate using this filtered differentiator:
 
 $$
 H(s)=\frac{\omega_c s}{s+\omega_c},
@@ -94,8 +94,11 @@ $$
 
 This is the Tustin discretization; angle state differences are wrapped. The
 first estimated rate after reset is zero. `lpf_wc` supplies this differentiator
-cutoff as well as the reference-filter cutoff. Direct measured-rate inputs do
-not pass through this differentiator.
+cutoff as well as the reference-filter cutoff. Finite measured-rate inputs take
+priority and are used directly. The differentiator also updates on those samples
+so its history stays current when a rate becomes NaN. A finite measured rate is
+used again immediately when it returns. Infinite rates, invalid states, stale
+navigation and invalid controller intervals still inhibit control.
 
 ## Positional PID and conditional integration
 
@@ -241,9 +244,44 @@ $$
 \boxed{K_d=12\xi\omega_n M-D}.
 $$
 
-A depth/altitude design can use the same second-order plant approximation only
-when its kinematics, damping and restoring effects justify it. The configured
-vertical-position gains have not been derived by this procedure.
+### Depth and altitude PID gains
+
+For a submerged, approximately level vehicle above a flat bottom, depth obeys
+$\dot z\approx w$. Linearize the heave dynamics at $w_0=0$ m/s:
+
+$$
+M_z=m+m_{a,z},\qquad D_z=d_{1,z}+2d_{2,z}|w_0|=d_{1,z}.
+$$
+
+Use the position-controller formula (thesis Eq. 5.12) with $M=M_z$ and $D=D_z$.
+Both vehicles use $\xi=0.75$ and $\omega_n=0.2$ rad/s:
+
+| Vehicle | $M_z$ (kg) | $D_z$ (N·s/m) | $K_p$ (N/m) | $K_i$ (N/(m·s)) | $K_d$ (N·s/m) | Output limits (N) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| myellow | 98.5 | 4.1879 | 48.265 | 5.91 | 173.1121 | ±30 |
+| bluerov | 41.4081 | 1.113 | 20.289969 | 2.484486 | 73.42158 | ±6 |
+
+Altitude $h=z_{bottom}-z$ has $\dot h\approx-w$ over a flat bottom. Its PID uses
+negative heave rate and its output is negated before publication, so it uses the
+**same positive gains** as depth. Both channels use positional PID with conditional
+integration and reference filtering disabled in these vehicle configurations.
+
+At full submergence, net buoyancy is a constant disturbance, so it changes the
+required integral equilibrium but not the local poles. The default world uses
+$\rho=1028$ kg/m³ and $g=9.8$ m/s². Holding depth requires
+$F_{z,eq}=(\rho V-m)g$: +10.1467 N for myellow and −1.3375824 N for BlueROV.
+Myellow's depth/altitude limits are therefore ±30 N; the former ±6 N limits
+could not balance its buoyancy. BlueROV retains ±6 N.
+
+Focused checks used the current PID and simulator dynamics/thruster classes,
+constraining motion to heave, with the configured damping, buoyancy, motor delay,
+lag and deadzone. Depth steps 0 → 2 → 1 → 3 m and the corresponding altitude
+steps over a flat bottom converged for both vehicles. These checks exercise the
+channel model, not the complete navigation, sensor and allocation system.
+
+Near the surface the simulator varies displaced volume with immersion; the
+constant-buoyancy linearization no longer applies. Vehicle tilt, vertical current
+and changing bottom height also affect the depth/altitude kinematic approximation.
 
 ### Choosing a starting point
 

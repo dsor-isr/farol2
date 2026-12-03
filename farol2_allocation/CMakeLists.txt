@@ -10,6 +10,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(farol2_interfaces REQUIRED)
+find_package(farol2_inner_loop REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(eigen3_cmake_module REQUIRED)
 find_package(Eigen3 REQUIRED)
@@ -57,6 +58,7 @@ ament_target_dependencies(
   std_msgs
   geometry_msgs
   farol2_interfaces
+  farol2_inner_loop
   farol2_utils
   tf2
   tf2_ros
@@ -102,6 +104,7 @@ install(DIRECTORY launch
 ament_export_include_directories(include/${PROJECT_NAME})
 ament_export_dependencies(
   rclcpp
+  farol2_inner_loop
   geometry_msgs
   Eigen3
   tf2
@@ -109,6 +112,9 @@ ament_export_dependencies(
 )
 
 if(BUILD_TESTING)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  add_launch_test(test/test_rpm_ownership_launch.py TIMEOUT 60
+    ARGS "node_executable:=$<TARGET_FILE:allocation_node>")
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
   # comment the line when a copyright and license is added to all source files

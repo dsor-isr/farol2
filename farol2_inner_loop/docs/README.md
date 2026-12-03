@@ -32,7 +32,7 @@ See [PID theory](pid-theory.md) for the control laws, anti-windup and gain desig
 | `velocity_water_2d` | Body x/y velocity through water; z ignored | `velocity_through_water` | Fx/Fy |
 | `velocity_ground_2d` | Body x/y velocity over ground; z ignored | `velocity_over_ground` | Fx/Fy |
 | `survey_speed_ground` | Nonnegative speed magnitude in x; y/z ignored | Absolute `speed_over_ground` | Fx only |
-| `open_loop` | RPM fraction in x, from 0 to 1; y/z ignored | None | Direct RPM request |
+| `open_loop` | RPM fraction in x, from 0 to 1; y/z ignored | None | Direct RPM output |
 
 Only supported axes execute: for example, an ASV configured for surge ignores
 sway and heave references. The 2D modes select **body x/y**, not a projection onto
@@ -113,7 +113,7 @@ not blended between modes.
 
 In `open_loop`, `{x: 0.3, y: 0, z: 0}` and
 `{x: 0.3, y: NaN, z: NaN}` both request 30% RPM. The node bypasses the velocity
-PIDs and computes each thruster request as:
+PIDs and publishes each thruster RPM directly to `allocation/rpm_command` as:
 
 ```text
 rpm[i] = velocity_ref.x * open_loop.max_rpm[i]
@@ -121,20 +121,32 @@ rpm[i] = velocity_ref.x * open_loop.max_rpm[i]
 
 Out-of-range, invalid or expired x commands zero RPM. Navigation is unnecessary
 for RPM control. Optional mission gating also commands zero when mission status
-is zero. Switching out of open-loop repeatedly publishes an empty RPM request to
-release the allocator bypass.
+is zero. Switching out of open-loop publishes one zero-RPM command, then stops
+publishing RPM so the allocator can take over in feedback modes.
 
-Attitude and vertical selection remain independent. Direct RPM owns the
-allocator's complete thruster vector, so force/torque requests are not mixed into
-it. With thrust/rudder allocation, yaw torque still controls the rudder; this is
-how MagicElectric combines open-loop propulsion and heading control. A stale
-direct RPM stream makes allocation hold zero until the bypass is released.
+Attitude and vertical selection remain independent. In open-loop, the inner
+loop owns the complete thruster vector; force/torque requests are not mixed into
+it. The allocator reads the existing `inner_loop/status` and suppresses its RPM
+output in this mode. With thrust/rudder allocation, yaw torque still controls the
+rudder; this is how MagicElectric combines open-loop propulsion and heading
+control. If open-loop status stops updating for two allocation periods, the
+allocator commands zero RPM until status recovers or selects a feedback mode.
+Cached forces are cleared on changes between open-loop and feedback control.
 
 The path-following node requests the matching 2D water/ground velocity mode when
 [starting a path](../../farol2_path_following/docs/StartPF.md), leaving attitude
-and vertical selections unchanged. To follow a path at depth, enable `depth`
-through `set_modes` and continuously publish the depth reference; path following
-does not select depth or supply that reference itself.
+and vertical selections unchanged. To follow a path at depth, call the planning
+[vertical manager](../../farol2_planning/docs/vertical_manager.md)'s
+`/<vehicle>/planning/dive_to_depth` service. It selects `depth` through `set_modes`
+and continuously publishes the reference; path following supplies horizontal
+references independently.
+
+For attitude, depth and altitude feedback, a NaN measured state rate falls back
+to the PID's filtered derivative of its controlled state. A finite measured
+rate takes priority as soon as it is available. The differentiator uses `lpf_wc`
+and keeps its history current while measured rates are available. The controlled
+state itself must still be finite and navigation fresh; infinite rates remain
+invalid. `PidDebug.state_rate_used` reports the rate actually used by the PID.
 
 ## Configuration
 
@@ -293,7 +305,7 @@ ros2 topic pub -r 10 /mblack0/inner_loop/ref/attitude geometry_msgs/msg/Vector3 
 | --- | --- | --- |
 | `/<vehicle>/allocation/thrust_x`, `thrust_y`, `thrust_z` | `std_msgs/msg/Float32` | Body force requests, N. |
 | `/<vehicle>/allocation/torque_x`, `torque_y`, `torque_z` | `std_msgs/msg/Float32` | Body torque requests, N·m. |
-| `/<vehicle>/allocation/rpm_request` | `farol2_interfaces/msg/ThrusterRPM` | Direct RPM vector in open-loop; empty vector releases the bypass in other modes. Allocation publishes the final `rpm_command`. |
+| `/<vehicle>/allocation/rpm_command` | `farol2_interfaces/msg/ThrusterRPM` | Inner loop publishes the final RPM vector in open-loop. Allocation publishes it in feedback modes. |
 | `/<vehicle>/inner_loop/status` | `farol2_inner_loop/msg/InnerLoopStatus` | Mode selections, per-axis execution and RPM state. |
 | `/<vehicle>/inner_loop/pid/<channel>/debug` | `farol2_inner_loop/msg/PidDebug` | Enabled per-channel state, error, reference, PID terms and output diagnostics. Internal angular values use radians. |
 

@@ -47,29 +47,31 @@
         tau_min: -6.0 # N
         tau_max: 6.0 # N
       depth:
+        # Thesis Eq. 5.12: xi=0.75, wn=0.2 rad/s, operating heave=0 m/s; m_eff=98.5, d_lin=4.1879.
         debug: false
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
         rate_limit: 0.5 # m/s
-        kp: 22.0
-        ki: 0.0
-        kd: 0.0
+        kp: 48.265000000
+        ki: 5.910000000
+        kd: 173.112100000
         lpf_wc: 6.28 # rad/s
-        tau_min: -6.0 # N
-        tau_max: 6.0 # N
+        tau_min: -30.0 # N; fully submerged buoyancy compensation needs 10.15 N.
+        tau_max: 30.0 # N
       altitude:
+        # Thesis Eq. 5.12: xi=0.75, wn=0.2 rad/s, operating heave=0 m/s; m_eff=98.5, d_lin=4.1879.
         debug: false
         delta_implementation: false
         use_ref_lpf: false
         use_rate_limiter: false
         rate_limit: 0.5 # m/s
-        kp: 22.0
-        ki: 0.0
-        kd: 0.0
+        kp: 48.265000000
+        ki: 5.910000000
+        kd: 173.112100000
         lpf_wc: 6.28 # rad/s
-        tau_min: -6.0 # N
-        tau_max: 6.0 # N
+        tau_min: -30.0 # N; fully submerged buoyancy compensation needs 10.15 N.
+        tau_max: 30.0 # N
       yaw:
         # Thesis Eqs. 5.8/5.12: xi=0.75, wn=0.2 rad/s, operating velocity=0; m_eff=4.64, d_lin=4.14.
         debug: true

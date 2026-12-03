@@ -15,6 +15,7 @@
 #include "geometry_msgs/msg/wrench_stamped.hpp"
 #include "farol2_interfaces/msg/control_surface_angle.hpp"
 #include "farol2_interfaces/msg/navigation_state.hpp"
+#include "farol2_inner_loop/msg/inner_loop_status.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
 
@@ -116,9 +117,9 @@ class AllocationNode : public rclcpp::Node {
 
     AllocationType allocation_type_{AllocationType::THRUST};  ///< Selected actuator allocation mode.
     bool allocation_ready_{false};  ///< Whether TF-based allocation is initialised.
-    farol2_interfaces::msg::ThrusterRPM direct_rpm_;
-    std::optional<rclcpp::Time> direct_rpm_stamp_;
-    rclcpp::Subscription<farol2_interfaces::msg::ThrusterRPM>::SharedPtr direct_rpm_sub_;
+    bool open_loop_{false};  ///< Inner loop publishes RPM directly in open-loop mode.
+    std::optional<rclcpp::Time> inner_loop_status_stamp_;
+    rclcpp::Subscription<farol2_inner_loop::msg::InnerLoopStatus>::SharedPtr inner_loop_status_sub_;
     int mission_status_{0};  ///< Latest mission activation status.
 
     std::string base_frame_;  ///< Body frame used for thruster geometry.

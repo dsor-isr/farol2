@@ -29,15 +29,16 @@ two-second service timeout returns `success: false` and leaves path following
 stopped; the node logs the reason. Calling Start while already running succeeds
 without restarting the algorithm. Stopping does not restore the former 3D mode.
 
-For example, with myellow navigation, allocation and a path already configured:
+For example, with myellow navigation, allocation, planning and a path already configured:
 
 ```sh
-ros2 service call /myellow0/inner_loop/set_modes farol2_inner_loop/srv/SetModes \
-  '{vertical_mode: depth}'
+ros2 service call /myellow0/planning/dive_to_depth farol2_planning/srv/DiveToDepth \
+  '{depth: 2.0}'
 ros2 service call /myellow0/path_following/Start farol2_path_following/srv/StartPF '{}'
-ros2 topic pub -r 10 /myellow0/inner_loop/ref/depth std_msgs/msg/Float32 '{data: 2.0}'
 ```
 
-The last command continuously requests 2 m depth. The path-following node selects
+The [vertical manager](../../farol2_planning/docs/vertical_manager.md) holds the
+2 m depth reference after the service returns. The path-following node selects
 the matching 2D water/ground velocity mode on start and keeps publishing its
-horizontal motion references.
+horizontal motion references. Stopping path following leaves the depth target
+held; call `/myellow0/planning/stop_vertical` to release vertical control.

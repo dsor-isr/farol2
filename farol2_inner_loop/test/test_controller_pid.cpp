@@ -71,6 +71,70 @@ TEST(ControllerPID, RejectsInvalidInputsWithoutPoisoningNextCycle) {
   EXPECT_THROW(pid.configure(1, 0, 0, 2, -2, false), std::invalid_argument);
 }
 
+TEST(ControllerPID, MissingRateUsesFilteredDerivativeForDampingAndFeedforward) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  for (bool delta : {false, true}) {
+    ControllerPID pid;
+    pid.configure(0, 0, 1, 2, 3, 0, -100, 100, delta, false, 1.0);
+    EXPECT_DOUBLE_EQ(pid.callController(0, 0, nan, 0, 0, .1), 0);
+    const double rate = (2.0 / 2.1) * .2;
+    EXPECT_NEAR(pid.callController(.2, 0, nan, 0, 0, .1),
+      -rate + 2 * rate + 3 * rate * std::abs(rate), 1e-12);
+    EXPECT_NEAR(pid.state_rate_used_, rate, 1e-12);
+    EXPECT_NEAR(pid.getFFTerm(), 2 * rate + 3 * rate * std::abs(rate), 1e-12);
+  }
+}
+
+TEST(ControllerPID, MeasuredRateHasPriorityAndKeepsFallbackHistoryCurrent) {
+  ControllerPID pid;
+  pid.configure(0, 0, 1, -100, 100, false, false);
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double alpha = 1.9 / 2.1;
+  const double beta = 2.0 / 2.1;
+  EXPECT_DOUBLE_EQ(pid.callController(0, 0, 7, 0, 0, .1), -7);
+  EXPECT_DOUBLE_EQ(pid.callController(.1, 0, 4, 0, 0, .1), -4);
+  double estimated_rate = beta * .1;
+  estimated_rate = alpha * estimated_rate + beta * .1;
+  EXPECT_NEAR(pid.callController(.2, 0, nan, 0, 0, .1), -estimated_rate, 1e-12);
+  EXPECT_NEAR(pid.state_rate_used_, estimated_rate, 1e-12);
+  estimated_rate = alpha * estimated_rate + beta * .1;
+  EXPECT_DOUBLE_EQ(pid.callController(.3, 0, -3, 0, 0, .1), 3);
+  estimated_rate = alpha * estimated_rate + beta * .1;
+  EXPECT_NEAR(pid.callController(.4, 0, nan, 0, 0, .1), -estimated_rate, 1e-12);
+  pid.reset();
+  EXPECT_DOUBLE_EQ(pid.callController(10, 0, nan, 0, 0, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.state_rate_used_, 0);
+}
+
+TEST(ControllerPID, MissingRateDifferentiationWrapsAngleDifferences) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double pi = farol2_utils::pi_v<double>;
+  for (bool delta : {false, true}) {
+    ControllerPID pid;
+    pid.configure(0, 0, 1, -100, 100, delta, true);
+    EXPECT_DOUBLE_EQ(pid.callController(pi - .01, 0, nan, 0, 0, .1), 0);
+    const double rate = (2.0 / 2.1) * .02;
+    EXPECT_NEAR(pid.callController(-pi + .01, 0, nan, 0, 0, .1), -rate, 1e-12);
+    EXPECT_NEAR(pid.state_rate_used_, rate, 1e-12);
+  }
+}
+
+TEST(ControllerPID, InvalidInputsDoNotAdvanceFallbackHistory) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  ControllerPID pid;
+  pid.configure(0, 0, 1, -100, 100, false, false);
+  pid.callController(0, 0, 1, 0, 0, .1);
+  EXPECT_DOUBLE_EQ(pid.callController(100, 0, inf, 0, 0, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.callController(100, 0, -inf, 0, 0, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.callController(nan, 0, nan, 0, 0, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.callController(100, nan, nan, 0, 0, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.callController(100, 0, nan, nan, 0, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.callController(100, 0, nan, 0, nan, .1), 0);
+  EXPECT_DOUBLE_EQ(pid.callController(100, 0, nan, 0, 0, 0), 0);
+  EXPECT_NEAR(pid.callController(.1, 0, nan, 0, 0, .1), -(2.0 / 2.1) * .1, 1e-12);
+}
+
 TEST(ControllerPID, MblackSurgeReducedModelTracksForwardAndReverse) {
   // mblack sim.yaml: effective surge mass 28.5 + 20 kg,
   // drag 0.2*u + 25*|u|*u. This isolates feedback and PID from ROS/allocation.
