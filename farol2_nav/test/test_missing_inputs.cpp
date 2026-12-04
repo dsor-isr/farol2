@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <farol2_nav/filters/asv_dynamics_model.hpp>
+#include <farol2_nav/filters/water_velocity_predictor.hpp>
 #include <farol2_nav/filters/current_estimator.hpp>
 #include <farol2_nav/filters/sample_and_hold.hpp>
 #include <farol2_nav/filters/yaw_rate_ekf.hpp>
@@ -103,9 +103,9 @@ TEST_F(MissingInputs, ImuOrientationAndRateAreAcceptedIndependently)
   EXPECT_TRUE(state.angular_velocity.isZero());
 }
 
-TEST_F(MissingInputs, DynamicsModelWaitsForBothActuators)
+TEST_F(MissingInputs, WaterVelocityPredictorWaitsForBothActuators)
 {
-  farol2_nav::filters::AsvDynamicsModelFilter filter;
+  farol2_nav::filters::WaterVelocityPredictor filter;
   filter.configure(*node);
   State state;
   filter.compute(0.1, {}, state);

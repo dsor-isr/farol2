@@ -16,7 +16,7 @@ assumptions remain zero. Sample-and-hold retains accepted measurements between
 messages; this does not imply a freshness timeout.
 
 Estimators skip processing when required inputs are unavailable, preserving
-measurements already in the shared state. The ASV dynamics model requires accepted
+measurements already in the shared state. The water-velocity predictor requires accepted
 RPM and control-surface feedback; the current and yaw-rate estimators require
 horizontal through-water velocity. Speeds require valid velocity inputs, and
 current direction is NaN when horizontal current speed is at most 1e-9 m/s.

@@ -22,7 +22,7 @@
       
       
       filters: 
-        - "asv_dynamics_model"
+        - "water_velocity_predictor"
         - "current_estimator"
         - "yaw_rate_ekf"
       
@@ -76,7 +76,7 @@
           K_D1: 0.520834
           rudder_arm: 4.0
 
-        asv_dynamics_model:
+        water_velocity_predictor:
           rpm_min: -2200.0
           rpm_max: 2200.0
           rpm_rate_limit: 200.0

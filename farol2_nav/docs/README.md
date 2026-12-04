@@ -13,7 +13,7 @@ the mounting correction. Startup initialization uses GNSS and IMU, so it does no
 wait for both mutually exclusive DVL modes.
 
 Magic Electric's odometer provides measured through-water velocity. Its active
-pipeline uses sample-and-hold followed by the current estimator; the ASV dynamics
+pipeline uses sample-and-hold followed by the current estimator; the water-velocity predictor
 stage is disabled because it would overwrite the odometer measurement.
 
 At each timer tick:

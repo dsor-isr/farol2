@@ -9,10 +9,11 @@ namespace farol2_nav
 namespace filters
 {
 
-class AsvDynamicsModelFilter : public BaseFilter
+// Predicts body-frame velocity through water from actuator inputs using a vehicle dynamics model.
+class WaterVelocityPredictor : public BaseFilter
 {
 public:
-  std::string name() const override { return "asv_dynamics_model"; }
+  std::string name() const override { return "water_velocity_predictor"; }
   void configure(rclcpp::Node & node) override;
   void compute(double dt_s, const MeasurementSnapshot & measurements, State & state) override;
 

@@ -3,7 +3,7 @@
 #include <farol2_nav/filters/sample_and_hold.hpp>
 #include <farol2_nav/filters/current_estimator.hpp>
 #include <farol2_nav/filters/yaw_rate_ekf.hpp>
-#include <farol2_nav/filters/asv_dynamics_model.hpp>
+#include <farol2_nav/filters/water_velocity_predictor.hpp>
 #include <farol2_utils/angles.hpp>
 
 #include <algorithm>
@@ -132,8 +132,8 @@ void FilterNode::build_pipeline()
       filter = std::make_unique<farol2_nav::filters::CurrentEstimatorFilter>();
     } else if (key == "yaw_rate_ekf") {
       filter = std::make_unique<farol2_nav::filters::YawRateEkfFilter>();
-    } else if (key == "asv_dynamics_model") {
-      filter = std::make_unique<farol2_nav::filters::AsvDynamicsModelFilter>();
+    } else if (key == "water_velocity_predictor") {
+      filter = std::make_unique<farol2_nav::filters::WaterVelocityPredictor>();
     // Here add additional filters with else if blocks, following the pattern above. For example:
     // } else if (key == "your_filter_name") {
     //   filter = std::make_unique<farol2_nav::filters::YourFilter>();

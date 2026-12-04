@@ -1,4 +1,4 @@
-#include <farol2_nav/filters/asv_dynamics_model.hpp>
+#include <farol2_nav/filters/water_velocity_predictor.hpp>
 
 #include <farol2_utils/angles.hpp>
 
@@ -11,55 +11,55 @@ namespace farol2_nav
 namespace filters
 {
 
-void AsvDynamicsModelFilter::configure(rclcpp::Node & node)
+void WaterVelocityPredictor::configure(rclcpp::Node & node)
 {
   uvr_pub_ = node.create_publisher<geometry_msgs::msg::Vector3>(
-    "asv_dynamics_model/uvr", rclcpp::QoS(10));
+    "water_velocity_predictor/uvr", rclcpp::QoS(10));
   tau_pub_ = node.create_publisher<geometry_msgs::msg::Vector3>(
-    "asv_dynamics_model/tau", rclcpp::QoS(10));
+    "water_velocity_predictor/tau", rclcpp::QoS(10));
 
-  rpm_min_ = node.declare_parameter<double>("plugins.asv_dynamics_model.rpm_min", -2000.0);
-  rpm_max_ = node.declare_parameter<double>("plugins.asv_dynamics_model.rpm_max", 2000.0);
-  rpm_rate_limit_ = node.declare_parameter<double>("plugins.asv_dynamics_model.rpm_rate_limit", 200.0);
-  rho_ = node.declare_parameter<double>("plugins.asv_dynamics_model.rho", 1025.0);
-  prop_pitch_ = node.declare_parameter<double>("plugins.asv_dynamics_model.prop_pitch", 0.381);
-  prop_diameter_ = node.declare_parameter<double>("plugins.asv_dynamics_model.prop_diameter", 0.4318);
-  k_t_bp_ = node.declare_parameter<double>("plugins.asv_dynamics_model.k_t_bp", 0.061461915);
-  m_u_ = node.declare_parameter<double>("plugins.asv_dynamics_model.m_u", 3100.0);
+  rpm_min_ = node.declare_parameter<double>("plugins.water_velocity_predictor.rpm_min", -2000.0);
+  rpm_max_ = node.declare_parameter<double>("plugins.water_velocity_predictor.rpm_max", 2000.0);
+  rpm_rate_limit_ = node.declare_parameter<double>("plugins.water_velocity_predictor.rpm_rate_limit", 200.0);
+  rho_ = node.declare_parameter<double>("plugins.water_velocity_predictor.rho", 1025.0);
+  prop_pitch_ = node.declare_parameter<double>("plugins.water_velocity_predictor.prop_pitch", 0.381);
+  prop_diameter_ = node.declare_parameter<double>("plugins.water_velocity_predictor.prop_diameter", 0.4318);
+  k_t_bp_ = node.declare_parameter<double>("plugins.water_velocity_predictor.k_t_bp", 0.061461915);
+  m_u_ = node.declare_parameter<double>("plugins.water_velocity_predictor.m_u", 3100.0);
   if (m_u_ <= 0.0) {
-    throw std::invalid_argument("plugins.asv_dynamics_model.m_u must be > 0");
+    throw std::invalid_argument("plugins.water_velocity_predictor.m_u must be > 0");
   }
-  m_uv_ = node.declare_parameter<double>("plugins.asv_dynamics_model.m_uv", -2.967651);
+  m_uv_ = node.declare_parameter<double>("plugins.water_velocity_predictor.m_uv", -2.967651);
   m_v_ = m_u_ - m_uv_;
   if (m_v_ <= 0.0) {
-    throw std::invalid_argument("plugins.asv_dynamics_model.m_v (computed as m_u - m_uv) must be > 0");
+    throw std::invalid_argument("plugins.water_velocity_predictor.m_v (computed as m_u - m_uv) must be > 0");
   }
-  x_u_ = node.declare_parameter<double>("plugins.asv_dynamics_model.x_u", 0.0);
-  x_uu_ = node.declare_parameter<double>("plugins.asv_dynamics_model.x_uu", -96.2270);
-  Y_v_ = node.declare_parameter<double>("plugins.asv_dynamics_model.Y_v", -500.0);
-  Y_vv_ = node.declare_parameter<double>("plugins.asv_dynamics_model.Y_vv", -1500.0);
+  x_u_ = node.declare_parameter<double>("plugins.water_velocity_predictor.x_u", 0.0);
+  x_uu_ = node.declare_parameter<double>("plugins.water_velocity_predictor.x_uu", -96.2270);
+  Y_v_ = node.declare_parameter<double>("plugins.water_velocity_predictor.Y_v", -500.0);
+  Y_vv_ = node.declare_parameter<double>("plugins.water_velocity_predictor.Y_vv", -1500.0);
 
-  m_r_ = node.declare_parameter<double>("plugins.asv_dynamics_model.m_r", 88.478840);
+  m_r_ = node.declare_parameter<double>("plugins.water_velocity_predictor.m_r", 88.478840);
   if (std::abs(m_r_) < 1e-9) {
-    throw std::invalid_argument("plugins.asv_dynamics_model.m_r must satisfy |m_r| >= 1e-9");
+    throw std::invalid_argument("plugins.water_velocity_predictor.m_r must satisfy |m_r| >= 1e-9");
   }
-  damping_linear_ = node.declare_parameter<double>("plugins.asv_dynamics_model.damping", 14.334052);
+  damping_linear_ = node.declare_parameter<double>("plugins.water_velocity_predictor.damping", 14.334052);
   damping_quadratic_ =
-    node.declare_parameter<double>("plugins.asv_dynamics_model.damping_quadratic", 260.675031);
-  rudder_cm_distance_ = node.declare_parameter<double>("plugins.asv_dynamics_model.rudder_arm", 4.0);
+    node.declare_parameter<double>("plugins.water_velocity_predictor.damping_quadratic", 260.675031);
+  rudder_cm_distance_ = node.declare_parameter<double>("plugins.water_velocity_predictor.rudder_arm", 4.0);
   const double control_surface_angle_limit_deg =
     node.declare_parameter<double>(
-      "plugins.asv_dynamics_model.control_surface_angle_limit_deg", 36.0);
+      "plugins.water_velocity_predictor.control_surface_angle_limit_deg", 36.0);
   control_surface_angle_limit_rad_ =
     farol2_utils::deg2rad(std::abs(control_surface_angle_limit_deg));
-  K_L_ = node.declare_parameter<double>("plugins.asv_dynamics_model.K_L", 1.398093);
-  K_D0_ = node.declare_parameter<double>("plugins.asv_dynamics_model.K_D0", 0.000575);
-  K_D1_ = node.declare_parameter<double>("plugins.asv_dynamics_model.K_D1", 0.520834);
-  torque_bias_ = node.declare_parameter<double>("plugins.asv_dynamics_model.torque_bias", 0.0);
+  K_L_ = node.declare_parameter<double>("plugins.water_velocity_predictor.K_L", 1.398093);
+  K_D0_ = node.declare_parameter<double>("plugins.water_velocity_predictor.K_D0", 0.000575);
+  K_D1_ = node.declare_parameter<double>("plugins.water_velocity_predictor.K_D1", 0.520834);
+  torque_bias_ = node.declare_parameter<double>("plugins.water_velocity_predictor.torque_bias", 0.0);
 
-  init_u_ = node.declare_parameter<double>("plugins.asv_dynamics_model.init_u", 0.0);
-  init_v_ = node.declare_parameter<double>("plugins.asv_dynamics_model.init_v", 0.0);
-  init_r_ = node.declare_parameter<double>("plugins.asv_dynamics_model.init_r", 0.0);
+  init_u_ = node.declare_parameter<double>("plugins.water_velocity_predictor.init_u", 0.0);
+  init_v_ = node.declare_parameter<double>("plugins.water_velocity_predictor.init_v", 0.0);
+  init_r_ = node.declare_parameter<double>("plugins.water_velocity_predictor.init_r", 0.0);
 
   initialized_ = false;
   rpm_command_ = 0.0;
@@ -67,7 +67,7 @@ void AsvDynamicsModelFilter::configure(rclcpp::Node & node)
   rpm_model_state_ = 0.0;
 }
 
-double AsvDynamicsModelFilter::get_tau_r(
+double WaterVelocityPredictor::get_tau_r(
   double control_surface_angle_rad,
   double u,
   double v,
@@ -93,7 +93,7 @@ double AsvDynamicsModelFilter::get_tau_r(
   return rudder_cm_distance_ * (lift * std::cos(gamma) + drag * std::sin(gamma));
 }
 
-void AsvDynamicsModelFilter::compute(double dt_s, const MeasurementSnapshot &, State & s)
+void WaterVelocityPredictor::compute(double dt_s, const MeasurementSnapshot &, State & s)
 {
   // Sample-and-hold supplies accepted actuator inputs, including between messages.
   if (!std::isfinite(dt_s) || dt_s <= 0.0 ||

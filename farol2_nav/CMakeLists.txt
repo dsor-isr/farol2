@@ -48,7 +48,7 @@ add_executable(filter_node
   src/filters/sample_and_hold.cpp
   src/filters/current_estimator.cpp
   src/filters/yaw_rate_ekf.cpp
-  src/filters/asv_dynamics_model.cpp
+  src/filters/water_velocity_predictor.cpp
 )
 
 
@@ -110,7 +110,7 @@ if(BUILD_TESTING)
     src/filters/sample_and_hold.cpp
     src/filters/current_estimator.cpp
     src/filters/yaw_rate_ekf.cpp
-    src/filters/asv_dynamics_model.cpp
+    src/filters/water_velocity_predictor.cpp
   )
   target_include_directories(test_missing_inputs PRIVATE include)
   target_compile_features(test_missing_inputs PRIVATE cxx_std_17)
