@@ -9,9 +9,9 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(farol2_interfaces REQUIRED)
-find_package(farol2_path_following REQUIRED)
 find_package(farol2_waypoint REQUIRED)
 find_package(farol2_planning REQUIRED)
 find_package(farol2_utils REQUIRED)
@@ -29,9 +29,9 @@ add_executable(nav2console_state_node
 ament_target_dependencies(console_parser_node
 	rclcpp
 	std_msgs
+	std_srvs
 	geometry_msgs
 	farol2_interfaces
-	farol2_path_following
 	farol2_planning
 	farol2_utils
 	Eigen3

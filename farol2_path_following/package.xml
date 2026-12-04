@@ -13,6 +13,7 @@
   <!-- dependencies libraries -->
   <depend>rclcpp</depend>
   <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
   <depend>farol2_interfaces</depend>
   <depend>farol2_inner_loop</depend>
   <depend>geometry_msgs</depend>

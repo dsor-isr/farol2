@@ -6,7 +6,6 @@ import unittest
 from farol2_inner_loop.msg import InnerLoopStatus
 from farol2_inner_loop.srv import SetModes
 from farol2_interfaces.msg import NavigationState
-from farol2_path_following.srv import StartPF, StopPF
 from farol2_planning.msg import PathData
 from geometry_msgs.msg import Vector3
 from launch import LaunchDescription
@@ -19,6 +18,7 @@ import pytest
 import rclpy
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Float32, Int8
+from std_srvs.srv import Trigger
 
 
 @pytest.mark.launch_test
@@ -72,8 +72,8 @@ class TestPathStartModes(unittest.TestCase):
         node.create_service(SetModes, 'set_modes', select)
         node.create_subscription(Int8, 'mission_status', lambda msg: missions.append(msg.data), 10)
         node.create_subscription(Vector3, 'surge', references.append, 10)
-        start = node.create_client(StartPF, 'start_pf')
-        stop = node.create_client(StopPF, 'stop_pf')
+        start = node.create_client(Trigger, 'start_pf')
+        stop = node.create_client(Trigger, 'stop_pf')
         self.assertTrue(start.wait_for_service(timeout_sec=10))
 
         def pump(seconds=.3):
@@ -87,11 +87,11 @@ class TestPathStartModes(unittest.TestCase):
             self.assertTrue(future.done())
             return future.result().success
 
-        self.assertFalse(call(start, StartPF.Request()))  # Missing status.
+        self.assertFalse(call(start, Trigger.Request()))  # Missing status.
         self.assertFalse(requests)
         status.publish(InnerLoopStatus(velocity_mode='velocity_water_3d'))
         pump()
-        self.assertFalse(call(start, StartPF.Request()))  # Service rejection.
+        self.assertFalse(call(start, Trigger.Request()))  # Service rejection.
         self.assertEqual(requests[-1].velocity_mode, 'velocity_water_2d')
         accept = True
         for selected, expected in [
@@ -104,17 +104,17 @@ class TestPathStartModes(unittest.TestCase):
                 missions.clear()
                 status.publish(InnerLoopStatus(velocity_mode=selected))
                 pump()
-                self.assertTrue(call(start, StartPF.Request()))
+                self.assertTrue(call(start, Trigger.Request()))
                 self.assertEqual(requests[-1].velocity_mode, expected)
                 self.assertEqual(requests[-1].vertical_mode, '')
                 self.assertEqual(requests[-1].attitude_mode, '')
                 pump()
                 self.assertIn(6, missions)
-                self.assertTrue(call(stop, StopPF.Request()))
+                self.assertTrue(call(stop, Trigger.Request()))
                 pump()
         pump(2.1)
         count = len(requests)
-        self.assertFalse(call(start, StartPF.Request()))  # Stale status.
+        self.assertFalse(call(start, Trigger.Request()))  # Stale status.
         self.assertEqual(len(requests), count)
 
     def test_depth_remains_active_during_path_following(self):
@@ -127,7 +127,7 @@ class TestPathStartModes(unittest.TestCase):
         nav = node.create_publisher(NavigationState, 'nav_state', 1)
         depth = node.create_publisher(Float32, 'depth_ref', 1)
         path = node.create_publisher(PathData, 'path_data', 1)
-        start = node.create_client(StartPF, 'start_pf')
+        start = node.create_client(Trigger, 'start_pf')
         self.assertTrue(start.wait_for_service(timeout_sec=10))
 
         def pump(seconds):
@@ -142,7 +142,7 @@ class TestPathStartModes(unittest.TestCase):
 
         pump(.6)
         self.assertEqual(statuses[-1].velocity_mode, 'velocity_water_3d')
-        future = start.call_async(StartPF.Request())
+        future = start.call_async(Trigger.Request())
         rclpy.spin_until_future_complete(node, future, timeout_sec=4)
         self.assertTrue(future.done())
         self.assertTrue(future.result().success)

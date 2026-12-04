@@ -85,10 +85,10 @@ void ConsoleParser::initializeServices() {
   set_path_speed_client_ = create_client<farol2_planning::srv::SetConstSpeed>(
                             SERVICE_SET_SPEED);
 
-  start_pf_client_ = create_client<farol2_path_following::srv::StartPF>(
+  start_pf_client_ = create_client<std_srvs::srv::Trigger>(
                       SERVICE_PF_START);
 
-  stop_pf_client_ = create_client<farol2_path_following::srv::StopPF>(
+  stop_pf_client_ = create_client<std_srvs::srv::Trigger>(
                       SERVICE_PF_STOP);
 }
 
@@ -255,7 +255,7 @@ void ConsoleParser::requestPath() {
   /* If there was at least one valid section to follow, invoke the path following algorithm */
   if(run >= 1) {
       /* Call the path following service */
-      std::shared_ptr<farol2_path_following::srv::StartPF::Request> req = std::make_shared<farol2_path_following::srv::StartPF::Request>();
+      std::shared_ptr<std_srvs::srv::Trigger::Request> req = std::make_shared<std_srvs::srv::Trigger::Request>();
       start_pf_client_->async_send_request(req);
   }
 }

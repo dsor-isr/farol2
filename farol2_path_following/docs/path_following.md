@@ -28,20 +28,20 @@ This node manages the PF properties discussed in the [implementation](implementa
 ## Services
 | Services | msg type | Purpose |
 | --- | --- | --- |
-| /#vehicle#/path_following/PFStart | [path\_following/StartPF](StartPF.md) | Run the previously established path following |
-| /#vehicle#/path_following/PFStop | [path\_following/StopPF](StopPF.md) | Stop the current PF mission |
+| /#vehicle#/path_following/PFStart | [std_srvs/Trigger](StartPF.md) | Run the previously established path following |
+| /#vehicle#/path_following/PFStop | [std_srvs/Trigger](StopPF.md) | Stop the current PF mission |
 | /#vehicle#/path_following/PFUpdateGains | [path\_following/UpdateGainsPF](UpdateGainsPF.md) | Update PF gains in real time |
 | /#vehicle#/path_following/ResetVT | [path\_following/ResetVT](ResetVT.md) | Reset virtual target of current mission |
-| /#vehicle#/path_following/PFSetRelativeHeading | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Relative Heading |
-| /#vehicle#/path_following/PFSetMarcelo | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Marcelo |
-| /#vehicle#/path_following/PFSetAguiar | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Aguiar |
-| /#vehicle#/path_following/PFSetBreivik | [path\_following/SetPF](SetPF.md) |Set the desired PF algorithm to Breivik |
-| /#vehicle#/path_following/PFSetFossen | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Fossen |
-| /#vehicle#/path_following/PFSetRomulo | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Romulo |
-| /#vehicle#/path_following/PFSetLapierre | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Lapierre |
-| /#vehicle#/path_following/PFSetPramod | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Pramod |
-| /#vehicle#/path_following/PFSetRavi | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Ravi |
-| /#vehicle#/path_following/PFSetSamson | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Samson |
+| /#vehicle#/path_following/PFSetRelativeHeading | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Relative Heading |
+| /#vehicle#/path_following/PFSetMarcelo | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Marcelo |
+| /#vehicle#/path_following/PFSetAguiar | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Aguiar |
+| /#vehicle#/path_following/PFSetBreivik | [std_srvs/Trigger](SetPF.md) |Set the desired PF algorithm to Breivik |
+| /#vehicle#/path_following/PFSetFossen | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Fossen |
+| /#vehicle#/path_following/PFSetRomulo | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Romulo |
+| /#vehicle#/path_following/PFSetLapierre | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Lapierre |
+| /#vehicle#/path_following/PFSetPramod | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Pramod |
+| /#vehicle#/path_following/PFSetRavi | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Ravi |
+| /#vehicle#/path_following/PFSetSamson | [std_srvs/Trigger](SetPF.md) | Set the desired PF algorithm to Samson |
 | /#vehicle#/path_following/ResetPath | [paths/ResetPath](...) | Resets the current path |
 | /#vehicle#/path_following/SetMode | [paths/SetMode](...) | Set if mode of operation calculates closest point to the path or if it receives an external gamma for path progression |
 | /#vehicle#/send\_wp\_standard | [waypoint/SendWpType1](...) | Send a waypoint, especially used at end of the PF algorithm |

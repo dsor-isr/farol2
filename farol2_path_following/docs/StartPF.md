@@ -1,11 +1,12 @@
 # [path_following](README.md)/StartPF
 
 Start the selected path-following algorithm through
-`/<vehicle>/path_following/Start` (`farol2_path_following/srv/StartPF`).
+`/<vehicle>/path_following/Start` (`std_srvs/srv/Trigger`).
 
 ```srv
 ---
 bool success
+string message
 ```
 
 Before starting, the node reads the latest inner-loop status and calls
@@ -34,7 +35,7 @@ For example, with myellow navigation, allocation, planning and a path already co
 ```sh
 ros2 service call /myellow0/planning/dive_to_depth farol2_planning/srv/DiveToDepth \
   '{depth: 2.0}'
-ros2 service call /myellow0/path_following/Start farol2_path_following/srv/StartPF '{}'
+ros2 service call /myellow0/path_following/Start std_srvs/srv/Trigger '{}'
 ```
 
 The [vertical manager](../../farol2_planning/docs/vertical_manager.md) holds the

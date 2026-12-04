@@ -28,9 +28,7 @@
 #include "farol2_planning/srv/spawn_arc2_d.hpp"
 #include "farol2_planning/srv/spawn_line.hpp"
 #include "farol2_planning/srv/set_const_speed.hpp"
-
-#include "farol2_path_following/srv/start_pf.hpp"
-#include "farol2_path_following/srv/stop_pf.hpp"
+#include "std_srvs/srv/trigger.hpp"
 
 // ROS messages and stuff
 #include "geometry_msgs/msg/point.hpp"
@@ -150,8 +148,8 @@ class ConsoleParser : public rclcpp::Node {
     rclcpp::Client<farol2_planning::srv::SetConstSpeed>::SharedPtr set_path_speed_client_;
 
     /* Path Following clients - to start and stop the path following algorithm */
-    rclcpp::Client<farol2_path_following::srv::StartPF>::SharedPtr start_pf_client_;
-    rclcpp::Client<farol2_path_following::srv::StopPF>::SharedPtr stop_pf_client_;
+    rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr start_pf_client_;
+    rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr stop_pf_client_;
 
     /* ROS Clock */
     rclcpp::Clock clock_;

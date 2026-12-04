@@ -11,11 +11,11 @@ void PathFollowingNode::initialiseServices() {
     "inner_loop_set_modes", rclcpp::ServicesQoS(), inner_loop_client_group_);
 
   /* Advertise the services */
-  this->pf_start_srv_ = create_service<farol2_path_following::srv::StartPF>(
+  this->pf_start_srv_ = create_service<std_srvs::srv::Trigger>(
                           SERVICE_START_PF,
                           std::bind(&PathFollowingNode::StartPFService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_stop_srv_ = create_service<farol2_path_following::srv::StopPF>(
+  this->pf_stop_srv_ = create_service<std_srvs::srv::Trigger>(
                         SERVICE_STOP_PF,
                         std::bind(&PathFollowingNode::StopPFService, this, std::placeholders::_1, std::placeholders::_2));
 
@@ -24,47 +24,47 @@ void PathFollowingNode::initialiseServices() {
                                 std::bind(&PathFollowingNode::UpdateGainsPFService, this, std::placeholders::_1, std::placeholders::_2));
 
   
-  this->pf_marcelo_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_marcelo_srv_ = create_service<std_srvs::srv::Trigger>(
                             SERVICE_MARCELO_PF,
                             std::bind(&PathFollowingNode::SetMarceloService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_aguiar_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_aguiar_srv_ = create_service<std_srvs::srv::Trigger>(
                           SERVICE_AGUIAR_PF,
                           std::bind(&PathFollowingNode::SetAguiarService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_breivik_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_breivik_srv_ = create_service<std_srvs::srv::Trigger>(
                             SERVICE_BREIVIK_PF,
                             std::bind(&PathFollowingNode::SetBreivikService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_fossen_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_fossen_srv_ = create_service<std_srvs::srv::Trigger>(
                           SERVICE_FOSSEN_PF,
                           std::bind(&PathFollowingNode::SetFossenService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_romulo_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_romulo_srv_ = create_service<std_srvs::srv::Trigger>(
                           SERVICE_ROMULO_PF,
                           std::bind(&PathFollowingNode::SetRomuloService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_lapierre_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_lapierre_srv_ = create_service<std_srvs::srv::Trigger>(
                             SERVICE_LAPIERRE_PF,
                             std::bind(&PathFollowingNode::SetLapierreService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_pramod_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_pramod_srv_ = create_service<std_srvs::srv::Trigger>(
                           SERVICE_PRAMOD_PF,
                           std::bind(&PathFollowingNode::SetPramodService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_ravi_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_ravi_srv_ = create_service<std_srvs::srv::Trigger>(
                         SERVICE_RAVI_PF,
                         std::bind(&PathFollowingNode::SetRaviService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_samson_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_samson_srv_ = create_service<std_srvs::srv::Trigger>(
                           SERVICE_SAMSON_PF,
                           std::bind(&PathFollowingNode::SetSamsonService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_relative_heading_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_relative_heading_srv_ = create_service<std_srvs::srv::Trigger>(
                                     SERVICE_RELATIVE_HEADING_PF,
                                     std::bind(&PathFollowingNode::SetRelativeHeadingService, this, std::placeholders::_1, std::placeholders::_2));
 
-  this->pf_ilos_srv_ = create_service<farol2_path_following::srv::SetPF>(
+  this->pf_ilos_srv_ = create_service<std_srvs::srv::Trigger>(
                         SERVICE_ILOS_PF,
                         std::bind(&PathFollowingNode::SetIlosService, this, std::placeholders::_1, std::placeholders::_2));
 
@@ -126,8 +126,8 @@ bool PathFollowingNode::selectHorizontalVelocityMode() {
 
 /* Service to start running the path following algorithm that was chosen
  * previously */
-void PathFollowingNode::StartPFService(const std::shared_ptr<farol2_path_following::srv::StartPF::Request> req,
-                                       std::shared_ptr<farol2_path_following::srv::StartPF::Response> res) {
+void PathFollowingNode::StartPFService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                       std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
 
   /* Check if we have a path following algorithm allocated. If so, start the
@@ -164,8 +164,8 @@ void PathFollowingNode::StartPFService(const std::shared_ptr<farol2_path_followi
 }
 
 /* Service to stop the path following algorithm that was running */
-void PathFollowingNode::StopPFService(const std::shared_ptr<farol2_path_following::srv::StopPF::Request> req,
-                                      std::shared_ptr<farol2_path_following::srv::StopPF::Response> res) {
+void PathFollowingNode::StopPFService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                      std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
 
   /* Stop the path following only if it was already running */
@@ -231,78 +231,78 @@ void PathFollowingNode::UpdateGainsPFService(const std::shared_ptr<farol2_path_f
 }
 
 /* Service to switch to the RelativeHeading Path Following method */
-void PathFollowingNode::SetRelativeHeadingService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                                  std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetRelativeHeadingService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                                  std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("relative_heading");
 }
 
 /* Service to switch to the Marcelo Path Following method */
-void PathFollowingNode::SetMarceloService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetMarceloService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                          std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("marcelo");
 }
 
 /* Service to switch to the Aguiar Path Following method */
-void PathFollowingNode::SetAguiarService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                         std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetAguiarService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                         std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("aguiar");
 }
 
 /* Service to switch to the Breivik Path Following method */
-void PathFollowingNode::SetBreivikService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetBreivikService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                          std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("breivik");
 }
 
 /* Service to switch to the Fossen Path Following method */
-void PathFollowingNode::SetFossenService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                         std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetFossenService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                         std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("fossen");
 }
 
 /* Service to switch to the Romulo Path Following method */
-void PathFollowingNode::SetRomuloService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                         std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetRomuloService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                         std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("romulo");
 }
 
 /* Service to switch to the Lapierre Path Following method */
-void PathFollowingNode::SetLapierreService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                           std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetLapierreService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                           std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("lapierre");
 }
 
 /* Service to switch to the Pramod Path Following method */
-void PathFollowingNode::SetPramodService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                         std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetPramodService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                         std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("pramod");
 }
 
 /* Service to switch to the Samson Path Following method */
-void PathFollowingNode::SetRaviService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                       std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetRaviService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                       std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("ravi");
 }
 
 /* Service to switch to the Samson Path Following method */
-void PathFollowingNode::SetSamsonService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                         std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetSamsonService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                         std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("samson");
 }
 
 /* Service to switch to the ILOS Path Following method */
-void PathFollowingNode::SetIlosService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                       std::shared_ptr<farol2_path_following::srv::SetPF::Response> res) {
+void PathFollowingNode::SetIlosService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                       std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
   (void)req;
   res->success = this->switchController("ilos");
 }

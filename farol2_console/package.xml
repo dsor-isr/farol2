@@ -12,9 +12,9 @@
 	<depend>rclcpp</depend>
 	<depend>rclpy</depend>
 	<depend>std_msgs</depend>
+	<depend>std_srvs</depend>
 	<depend>geometry_msgs</depend>
 	<depend>farol2_interfaces</depend>
-	<depend>farol2_path_following</depend>
 	<depend>farol2_waypoint</depend>
 	<depend>farol2_planning</depend>
 	<depend>farol2_utils</depend>
