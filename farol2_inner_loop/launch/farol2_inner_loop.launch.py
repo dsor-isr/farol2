@@ -37,16 +37,10 @@ def generate_launch_description():
 
   vehicle_ns = PythonExpression(["'", LaunchConfiguration('vehicle_name'), "' + '", LaunchConfiguration('vehicle_id'), "'"])
 
-  launch_pid_arg = DeclareLaunchArgument(
-    'pid',
+  launch_inner_loop_arg = DeclareLaunchArgument(
+    'inner_loop',
     default_value='true',
-    description='Boolean to determine if "pid" node is launched.'
-  )
-
-  launch_openloop_arg = DeclareLaunchArgument(
-  'open_loop',
-  default_value='true',
-  description='Boolean to determine if "open_loop" node is launched.'
+    description='Boolean to determine if "inner_loop" node is launched.'
   )
 
   ###################################
@@ -66,14 +60,14 @@ def generate_launch_description():
               'default',
               'inner_loop.yaml'
             ]),
-            # override config — same path as default when config_to_use == 'default'
-          #   PathJoinSubstitution([
-          #     FindPackageShare('farol2_bringup'),
-          #     'config',
-          #     LaunchConfiguration('vehicle_name'),
-          #     LaunchConfiguration('config_to_use'),
-          #     'inner_loop.yaml'
-          #   ]),
+            # Selected vehicle configuration overrides the defaults.
+            PathJoinSubstitution([
+              FindPackageShare('farol2_bringup'),
+              'config',
+              LaunchConfiguration('vehicle_name'),
+              LaunchConfiguration('config_to_use'),
+              'inner_loop.yaml'
+            ]),
           ]
 
 
@@ -81,29 +75,25 @@ def generate_launch_description():
   # Nodes to launch #
   ###################
   
-  pid_node = Node(
+  inner_loop_node = Node(
     package='farol2_inner_loop',
-    namespace=PathJoinSubstitution([vehicle_ns, 'inner_loop']),
-    executable='pid_control',
-    name='pid',
+    namespace=PathJoinSubstitution([vehicle_ns]),
+    executable='inner_loop_node',
+    name='inner_loop',
     output='screen',
-    condition=IfCondition(LaunchConfiguration('pid')),
+    condition=IfCondition(LaunchConfiguration('inner_loop')),
     parameters=params,
     remappings=[
       # Subscribers
+      ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
       ('nav_state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
-      ('surge_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/surge')]),
-      ('sway_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/sway')]),
-      ('heave_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/heave')]),
       ('depth_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/depth')]),
       ('altitude_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/altitude')]),
-      ('yaw_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/yaw')]),
-      ('pitch_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/pitch')]),
-      ('roll_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/roll')]),
-      ('yaw_rate_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/yaw_rate')]),
-      ('pitch_rate_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/pitch_rate')]),
-      ('roll_rate_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/roll_rate')]),
+      ('velocity_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/velocity')]),
+      ('attitude_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/attitude')]),
+      ('angular_velocity_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/angular_velocity')]),
       # Publishers
+      ('rpm_command', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/rpm_command')]),
       ('thrust_x', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_x')]),
       ('thrust_y', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_y')]),
       ('thrust_z', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_z')]),
@@ -121,26 +111,10 @@ def generate_launch_description():
       ('debug_yaw_rate', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/pid/yaw_rate/debug')]),
       ('debug_pitch_rate', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/pid/pitch_rate/debug')]),
       ('debug_roll_rate', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/pid/roll_rate/debug')]),
+      ('status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/status')]),
       # Services
-      ('change_params', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/change_params')]),
-      ('course_control', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/course_control')]),
-    ]
-  )
-
-  open_loop_node = Node(
-    package='farol2_inner_loop',
-    namespace=PathJoinSubstitution([vehicle_ns, 'inner_loop']),
-    executable='open_loop',
-    name='open_loop',
-    output='screen',
-    condition=IfCondition(LaunchConfiguration('open_loop')),
-    parameters=params,
-    remappings=[
-      # Subscribers
-      ('surge_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/surge')]),
-      ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
-      # Publishers
-      ('rpm_command', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/rpm_command')]),
+      ('set_modes', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/set_modes')]),
+      ('change_pid_params', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/change_pid_params')]),
     ]
   )
 
@@ -153,9 +127,7 @@ def generate_launch_description():
     vehicle_name_arg,
     use_sim_time_arg,
     config_to_use,
-    launch_pid_arg,
-    launch_openloop_arg,
+    launch_inner_loop_arg,
     # nodes
-    pid_node,
-    open_loop_node
+    inner_loop_node
   ])

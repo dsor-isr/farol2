@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include <cstdio>
 #include <chrono>
@@ -26,18 +27,17 @@
 #include "wp_standard.h"
 
 // Topic/service names (short form, remapped in launch file)
-#define TOPIC_SUB_MISSION_STATUS "mission_status"
-#define TOPIC_SUB_STATE "state"
-#define TOPIC_SUB_TURN_RADIUS_FLAG "turn_radius_flag"
-#define TOPIC_PUB_YAW_REF "yaw_ref"
-#define TOPIC_PUB_YAW_RATE_REF "yaw_rate_ref"
-#define TOPIC_PUB_U_REF "u_ref"
-#define TOPIC_PUB_V_REF "v_ref"
-#define TOPIC_PUB_MISSION_STATUS "mission_status"
-#define SERVICE_WP_STANDARD "wp_standard"
-#define SERVICE_WP_LOOSE "wp_loose"
-#define SERVICE_WP_HEADING "wp_heading"
-
+static constexpr char TOPIC_SUB_MISSION_STATUS[] = "mission_status";
+static constexpr char TOPIC_SUB_STATE[] = "state";
+static constexpr char TOPIC_SUB_TURN_RADIUS_FLAG[] = "turn_radius_flag";
+static constexpr char TOPIC_PUB_YAW_REF[] = "yaw_ref";
+static constexpr char TOPIC_PUB_YAW_RATE_REF[] = "yaw_rate_ref";
+static constexpr char TOPIC_PUB_U_REF[] = "u_ref";
+static constexpr char TOPIC_PUB_V_REF[] = "v_ref";
+static constexpr char TOPIC_PUB_MISSION_STATUS[] = "mission_status";
+static constexpr char SERVICE_WP_STANDARD[] = "wp_standard";
+static constexpr char SERVICE_WP_LOOSE[] = "wp_loose";
+static constexpr char SERVICE_WP_HEADING[] = "wp_heading";
 /**
  * @brief  ROS node class
  */
@@ -60,10 +60,10 @@ private:
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr turn_radius_flag_sub_; ///< turn radius limiter flag subscriber
 
   /* Publishers */
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_ref_pub_;      ///< sway publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_ref_pub_; ///< yaw rate publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr u_ref_pub_;        ///< surge publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr v_ref_pub_;        ///< sway publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_ref_pub_;      ///< sway publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_ref_pub_; ///< yaw rate publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr u_ref_pub_;        ///< surge publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr v_ref_pub_;        ///< sway publisher
   rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_; ///< mission_status publisher
 
   /* Services */
@@ -76,6 +76,7 @@ private:
 
   // Parameters from Yaml
   double cdist_;
+  bool open_loop_;
 
   // Type 1 (Standard or Loose)
   double ku_;

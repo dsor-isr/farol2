@@ -1,7 +1,10 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 
+#include <chrono>
 #include <math.h>
 #include <stdlib.h>
+#include <string>
 #include <vector>
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp/parameter.hpp"
@@ -14,8 +17,10 @@
 
 /* Messages used to receive data from the vehicle and from the path */
 #include "farol2_interfaces/msg/navigation_state.hpp"
+#include "farol2_inner_loop/msg/inner_loop_status.hpp"
+#include "farol2_inner_loop/srv/set_modes.hpp"
 #include "farol2_planning/msg/path_data.hpp"
-#include "farol2_interfaces/msg/pf_debug.hpp"
+#include "farol2_path_following/msg/pf_debug.hpp"
 
 /* Include the Control libraries */
 #include "RelativeHeading.h"
@@ -34,9 +39,6 @@
 
 /* Include the generated services for the path following */
 #include "farol2_path_following/srv/reset_vt.hpp"
-#include "farol2_path_following/srv/set_pf.hpp"
-#include "farol2_path_following/srv/start_pf.hpp"
-#include "farol2_path_following/srv/stop_pf.hpp"
 #include "farol2_path_following/srv/update_gains_pf.hpp"
 
 /* Include the waypoint service to use when a mission finishes */
@@ -56,39 +58,38 @@
 #define FLAG_PF 6
 
 // Topic/service names (short form, remapped in launch file)
-#define TOPIC_SUB_STATE "state"
-#define TOPIC_SUB_PATH_DATA "path_data"
-#define TOPIC_SUB_VC "vc"
-#define TOPIC_SUB_MISSION_STATUS "mission_status"
-#define TOPIC_PUB_MISSION_STATUS "mission_status"
-#define TOPIC_PUB_PFOLLOWING_DEBUG "pfollowing_debug"
-#define TOPIC_PUB_SURGE "surge"
-#define TOPIC_PUB_SWAY "sway"
-#define TOPIC_PUB_YAW "yaw"
-#define TOPIC_PUB_YAW_RATE "yaw_rate"
-#define TOPIC_PUB_RABBIT "rabbit"
-#define TOPIC_PUB_OBSERVER_X "observer_x"
-#define TOPIC_PUB_OBSERVER_Y "observer_y"
-#define SERVICE_START_PF "start_pf"
-#define SERVICE_STOP_PF "stop_pf"
-#define SERVICE_UPDATE_GAINS_PF "update_gains_pf"
-#define SERVICE_MARCELO_PF "marcelo_pf"
-#define SERVICE_AGUIAR_PF "aguiar_pf"
-#define SERVICE_BREIVIK_PF "breivik_pf"
-#define SERVICE_FOSSEN_PF "fossen_pf"
-#define SERVICE_ROMULO_PF "romulo_pf"
-#define SERVICE_LAPIERRE_PF "lapierre_pf"
-#define SERVICE_PRAMOD_PF "pramod_pf"
-#define SERVICE_RAVI_PF "ravi_pf"
-#define SERVICE_SAMSON_PF "samson_pf"
-#define SERVICE_RELATIVE_HEADING_PF "relative_heading_pf"
-#define SERVICE_ILOS_PF "ilos_pf"
-#define SERVICE_RESET_VT_PF "reset_vt_pf"
-#define SERVICE_WP_STANDARD "wp_standard"
-#define SERVICE_RESET_DR "reset_dr"
-#define SERVICE_RESET_PATH "reset_path"
-#define SERVICE_SET_PATH_MODE "set_path_mode"
-
+static constexpr char TOPIC_SUB_STATE[] = "state";
+static constexpr char TOPIC_SUB_PATH_DATA[] = "path_data";
+static constexpr char TOPIC_SUB_VC[] = "vc";
+static constexpr char TOPIC_SUB_MISSION_STATUS[] = "mission_status";
+static constexpr char TOPIC_PUB_MISSION_STATUS[] = "mission_status";
+static constexpr char TOPIC_PUB_PFOLLOWING_DEBUG[] = "pfollowing_debug";
+static constexpr char TOPIC_PUB_SURGE[] = "surge";
+static constexpr char TOPIC_PUB_SWAY[] = "sway";
+static constexpr char TOPIC_PUB_YAW[] = "yaw";
+static constexpr char TOPIC_PUB_YAW_RATE[] = "yaw_rate";
+static constexpr char TOPIC_PUB_RABBIT[] = "rabbit";
+static constexpr char TOPIC_PUB_OBSERVER_X[] = "observer_x";
+static constexpr char TOPIC_PUB_OBSERVER_Y[] = "observer_y";
+static constexpr char SERVICE_START_PF[] = "start_pf";
+static constexpr char SERVICE_STOP_PF[] = "stop_pf";
+static constexpr char SERVICE_UPDATE_GAINS_PF[] = "update_gains_pf";
+static constexpr char SERVICE_MARCELO_PF[] = "marcelo_pf";
+static constexpr char SERVICE_AGUIAR_PF[] = "aguiar_pf";
+static constexpr char SERVICE_BREIVIK_PF[] = "breivik_pf";
+static constexpr char SERVICE_FOSSEN_PF[] = "fossen_pf";
+static constexpr char SERVICE_ROMULO_PF[] = "romulo_pf";
+static constexpr char SERVICE_LAPIERRE_PF[] = "lapierre_pf";
+static constexpr char SERVICE_PRAMOD_PF[] = "pramod_pf";
+static constexpr char SERVICE_RAVI_PF[] = "ravi_pf";
+static constexpr char SERVICE_SAMSON_PF[] = "samson_pf";
+static constexpr char SERVICE_RELATIVE_HEADING_PF[] = "relative_heading_pf";
+static constexpr char SERVICE_ILOS_PF[] = "ilos_pf";
+static constexpr char SERVICE_RESET_VT_PF[] = "reset_vt_pf";
+static constexpr char SERVICE_WP_STANDARD[] = "wp_standard";
+static constexpr char SERVICE_RESET_DR[] = "reset_dr";
+static constexpr char SERVICE_RESET_PATH[] = "reset_path";
+static constexpr char SERVICE_SET_PATH_MODE[] = "set_path_mode";
 /**
  * @brief     Path Following Node, where the magic happens 
  * @author    Marcelo Jacinto
@@ -141,21 +142,21 @@ class PathFollowingNode : public rclcpp::Node {
     /**
      * @brief ROS Services for path following 
      */
-    rclcpp::Service<farol2_path_following::srv::StartPF>::SharedPtr pf_start_srv_;
-    rclcpp::Service<farol2_path_following::srv::StopPF>::SharedPtr pf_stop_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_start_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_stop_srv_;
     rclcpp::Service<farol2_path_following::srv::UpdateGainsPF>::SharedPtr pf_update_gains_srv_;
 
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_aguiar_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_breivik_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_fossen_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_romulo_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_lapierre_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_pramod_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_ravi_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_samson_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_marcelo_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_relative_heading_srv_;
-    rclcpp::Service<farol2_path_following::srv::SetPF>::SharedPtr pf_ilos_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_aguiar_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_breivik_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_fossen_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_romulo_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_lapierre_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_pramod_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_ravi_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_samson_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_marcelo_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_relative_heading_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr pf_ilos_srv_;
 
     /* Service to reset the virtual target position */
     rclcpp::Service<farol2_path_following::srv::ResetVT>::SharedPtr pf_reset_vt_srv_;
@@ -163,6 +164,12 @@ class PathFollowingNode : public rclcpp::Node {
     /**
      * @brief ROS Services auxiliary to the path following 
      */
+    bool selectHorizontalVelocityMode();
+    rclcpp::Client<farol2_inner_loop::srv::SetModes>::SharedPtr inner_loop_modes_client_;
+    rclcpp::CallbackGroup::SharedPtr inner_loop_client_group_;
+    rclcpp::Subscription<farol2_inner_loop::msg::InnerLoopStatus>::SharedPtr inner_loop_status_sub_;
+    std::string inner_loop_velocity_mode_;
+    std::chrono::steady_clock::time_point inner_loop_status_received_{};
     rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr set_path_mode_client_;
     rclcpp::Client<farol2_waypoint::srv::SendWpType1>::SharedPtr wp_standard_client_;
     rclcpp::Client<farol2_planning::srv::ResetPath>::SharedPtr reset_path_client_;
@@ -171,6 +178,7 @@ class PathFollowingNode : public rclcpp::Node {
     /**
      * @brief ROS publishers attributes
      */
+    std::vector<rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr> reference_publishers_;
     std::vector<rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr> publishers_;
     rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_;
 
@@ -190,11 +198,21 @@ class PathFollowingNode : public rclcpp::Node {
     double node_frequency_;
 
     /**
-     * @brief Method to allocate memory for a default PF controller class 
+     * @brief Switch controller by name. Optionally allow switching while PF is running.
      */
-    PathFollowing *getDefaultControllerLapierre();
-    PathFollowing *getDefaultControllerBreivik();
-    PathFollowing *getDefaultControllerAguiar();
+    bool switchController(const std::string &algorithm_name, bool allow_when_running = false);
+
+    PathFollowing *createControllerRelativeHeading();
+    PathFollowing *createControllerMarcelo();
+    PathFollowing *createControllerAguiar();
+    PathFollowing *createControllerBreivik();
+    PathFollowing *createControllerFossen();
+    PathFollowing *createControllerRomulo();
+    PathFollowing *createControllerLapierre();
+    PathFollowing *createControllerPramod();
+    PathFollowing *createControllerRavi();
+    PathFollowing *createControllerSamson();
+    PathFollowing *createControllerIlos();
 
     /**
      * @brief Method to delete the current controller being used
@@ -233,11 +251,11 @@ class PathFollowingNode : public rclcpp::Node {
      * @brief Services callbacks 
      */
 
-    void StartPFService(const std::shared_ptr<farol2_path_following::srv::StartPF::Request> req,
-                        std::shared_ptr<farol2_path_following::srv::StartPF::Response> res);
+    void StartPFService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                        std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void StopPFService(const std::shared_ptr<farol2_path_following::srv::StopPF::Request> req,
-                        std::shared_ptr<farol2_path_following::srv::StopPF::Response> res);
+    void StopPFService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                        std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
     void ResetVirtualTargetService(const std::shared_ptr<farol2_path_following::srv::ResetVT::Request> req,
                                    std::shared_ptr<farol2_path_following::srv::ResetVT::Response> res);
@@ -246,38 +264,38 @@ class PathFollowingNode : public rclcpp::Node {
                               std::shared_ptr<farol2_path_following::srv::UpdateGainsPF::Response> res);
 
     
-    void SetRelativeHeadingService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                                   std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetRelativeHeadingService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                                   std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetMarceloService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                           std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetMarceloService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                           std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetAguiarService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetAguiarService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                          std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetBreivikService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetBreivikService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                          std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetFossenService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetFossenService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                          std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetRomuloService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetRomuloService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                          std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetLapierreService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                            std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetLapierreService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                            std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetPramodService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetPramodService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                          std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetRaviService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-              std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetRaviService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+              std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetSamsonService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                          std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetSamsonService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                          std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
-    void SetIlosService(const std::shared_ptr<farol2_path_following::srv::SetPF::Request> req,
-                        std::shared_ptr<farol2_path_following::srv::SetPF::Response> res);
+    void SetIlosService(const std::shared_ptr<std_srvs::srv::Trigger::Request> req,
+                        std::shared_ptr<std_srvs::srv::Trigger::Response> res);
 
     /**
      * @brief Service to send a waypoint when the path following stops

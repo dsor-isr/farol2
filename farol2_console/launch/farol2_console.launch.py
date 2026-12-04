@@ -67,46 +67,19 @@ def generate_launch_description():
   # Nodes to launch #
   ###################
 
-  console_parser_node = Node(
-    package='farol2_console',
-    namespace=PathJoinSubstitution([vehicle_ns, 'addons']),
-    executable='console_parser_node',
-    name='console_parser',
-    output='screen',
-    parameters=params,
-    remappings=[
-      # Subscribers
-      ('Mission_String', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/Mission_String')]),
-      ('state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
-      ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
-      # Publishers
-      ('Path_Section', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/path_section')]),
-      ('Formation', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/formation')]),
-      ('biased_formation', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/biased_formation')]),
-      ('WPRef', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/WPRef')]),
-      ('DepthRef', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/depth')]),
-      ('AltRef', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/altitude')]),
-      ('FullMission', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/full_mission')]),
-      # Services
-      ('reset_path', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/ResetPath')]),
-      ('arc2d_path', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/SpawnArc2DPath')]),
-      ('line_path', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/SpawnLinePath')]),
-      ('set_speed', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/SetConstVdVehicle')]),
-      ('pf_start', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/control/path_following/Start')]),
-      ('pf_stop', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/control/path_following/Stop')]),
-    ]
-  )
-
   console_server_node = Node(
     package='farol2_console',
     namespace=PathJoinSubstitution([vehicle_ns, 'addons']),
     executable='console_server',
     name='console_server',
     output='screen',
+    additional_env={
+      'PYTHONWARNINGS': "ignore:'cgi' is deprecated and slated for removal in Python 3.13:DeprecationWarning,ignore:'cgitb' is deprecated and slated for removal in Python 3.13:DeprecationWarning",
+    },
     parameters=params,
     remappings=[
       # Services
-      ('wp_standard', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/control/waypoint/send_wp_standard')]),
+      ('wp_standard', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/waypoint/send_wp_standard')]),
     ],
   )
 
@@ -135,7 +108,6 @@ def generate_launch_description():
     use_sim_time_arg,
     config_to_use,
     # nodes
-    console_parser_node,
-    console_server_node,
-    nav2console_state_node
+    # console_server_node,
+    # nav2console_state_node
   ])

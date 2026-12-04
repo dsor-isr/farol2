@@ -1,0 +1,6 @@
+# Depth in metres, positive down. Must be finite and nonnegative.
+float32 depth
+---
+# Accepted by the inner loop; does not mean the target has been reached.
+bool success
+string message

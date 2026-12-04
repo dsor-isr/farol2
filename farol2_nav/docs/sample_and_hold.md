@@ -26,7 +26,7 @@ In practice, this acts like a sample-and-hold stage: each tick uses the latest a
 ## Inputs used
 
 - `gnss`
-- `ned_utm`
+- `utm_ned`
 - `velocity_over_ground`
 - `velocity_through_water`
 - `depth`
@@ -42,6 +42,10 @@ In practice, this acts like a sample-and-hold stage: each tick uses the latest a
 
 ## Notes
 
-- This filter has no private parameters.
-- Freshness gating is done by `filter_node` before filter execution (timeouts), not inside this filter.
+- `measurements` controls which sensor topics `filter_node` subscribes to.
+- `plugins.sample_and_hold.initializer_measurements` controls which valid measurements must be accepted before this filter is considered initialized. When omitted, it defaults to `measurements`. An IMU initializer requires valid orientation and angular velocity.
+- Invalid measurements leave previously accepted values unchanged. Fields with no accepted source remain NaN; no freshness timeout is applied.
 - It does not estimate hidden states; it only maps measurements.
+- Velocity update flags identify newly accepted samples. Nonzero velocity
+  timestamps must increase. Water-velocity age is tracked for downstream
+  `horizontal_ckf` source selection; sample-and-hold itself still holds the value.

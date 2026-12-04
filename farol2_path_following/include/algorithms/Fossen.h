@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include "PathFollowing.h"
 
@@ -31,8 +32,8 @@ class Fossen : public PathFollowing {
      * @param yaw_pub   The ROS yaw publisher
      * @param mode_client The ROS client for the path (to change the mode of operation to closest point)
      */
-    Fossen(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub, 
+    Fossen(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
            rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client);
 
     /**
@@ -93,8 +94,8 @@ class Fossen : public PathFollowing {
     /**
      * @brief ROS publishers 
      */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub_;
 
     /**
      * @brief ROS service to use the closest point to the path

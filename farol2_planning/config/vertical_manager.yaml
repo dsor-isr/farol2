@@ -1,0 +1,7 @@
+/**/vertical_manager:
+  ros__parameters:
+    node_frequency: 10.0
+    service_timeout: 2.0
+    status_timeout: 2.0
+    nav_timeout: 2.0
+    target_tolerance: 0.1

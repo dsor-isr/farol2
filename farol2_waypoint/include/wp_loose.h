@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include <wp_controller.h>
 
@@ -8,15 +9,15 @@
  */
 class WpLoose : public WaypointController {
 private:
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub_;
 
   void calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_flag);
 
   void publish();
 
 public:
-  WpLoose(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-          rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub);
+  WpLoose(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+          rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub);
   virtual ~WpLoose() {}
 };

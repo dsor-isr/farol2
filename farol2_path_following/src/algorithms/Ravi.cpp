@@ -1,8 +1,12 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "Ravi.hpp"
 
+#include <limits>
+
 Ravi::Ravi(std::vector<double> gains,
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub,
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
            rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr gamma_pub,
            rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client) :
   surge_pub_(surge_pub),
@@ -17,11 +21,13 @@ Ravi::Ravi(std::vector<double> gains,
 bool Ravi::setPFGains(std::vector<double> gains) {
 
   /* Handle the case where the number of gains received is not correct */
-  if(gains.size() != 3) return false;
+  if(gains.size() != 5) return false;
 
   this->e_turn_ = gains[0];
-  this->xi_ = gains[1];
-  this->epsilon_current_ = gains[2];
+  this->min_corridor_ = gains[1];
+  this->xi_ = gains[2];
+  this->w0_min_ = gains[3];
+  this->epsilon_current_ = gains[4];
   return true;
 }
 
@@ -46,7 +52,7 @@ void Ravi::callPFController(double dt) {
   /* Get the vehicle parameters */
   Eigen::Vector2d veh_p;
   veh_p << this->vehicle_state_.eta1[0], this->vehicle_state_.eta1[1];
-  double veh_surge = 1.618;//this->vehicle_state_.v1[0];
+  double veh_surge = 1.72;//this->vehicle_state_.v1[0];
 
   /* Compute the rotation matrix */
   Eigen::Matrix2d RI_F;
@@ -57,7 +63,6 @@ void Ravi::callPFController(double dt) {
   double cross_track = pos_error[1];
 
   double w0 = veh_surge/e_turn_;
-  double min_corridor = 1.5; // minimum corridor for integral action
 
   // compute current velocity orthogonal to the path
   double vc_x_I = vehicle_state_.vc_inertial(0);
@@ -68,14 +73,18 @@ void Ravi::callPFController(double dt) {
   double kp = w0;
   double ki = 0.0;
   // compute integral corridor based on uncertainty of current estimate
-  double integral_corridor = std::max(min_corridor, vc_y_P*epsilon_current_/kp);
-  if (abs(cross_track) < integral_corridor) {
+  double integral_corridor = std::max(min_corridor_, vc_y_P*epsilon_current_/kp);
+  if (abs(cross_track) < integral_corridor) { 
+    w0 = w0_min_;
     kp = 2.0*xi_*w0;
     ki = std::pow(w0, 2);
   }
 
   // hard cap on integral term based on maximum expected current disturbance
-  double sigma_max = veh_surge/ki *sin( acos(vc_y_P*epsilon_current_/veh_surge) );
+  double sigma_max = std::numeric_limits<double>::infinity();
+  if (ki > 1e-12) {
+    sigma_max = veh_surge / ki * std::sin(std::acos(vc_y_P * epsilon_current_ / veh_surge));
+  }
 
 //   std::cout << "integral_corridor: " << integral_corridor << std::endl;
 //   std::cout << "w0: " << w0 << std::endl;
@@ -96,8 +105,6 @@ void Ravi::callPFController(double dt) {
   }
 
   // u = -K1/U*e - K2/U*sigma + current_ff
-  double p_term = -kp / veh_surge * cross_track;
-  double i_term = -ki / veh_surge * sigma_;
   u = -kp / veh_surge * cross_track - ki / veh_surge * sigma_ - vc_y_P/veh_surge;
 
   /* psi_d = path_psi + asin(sat(u)) */
@@ -128,12 +135,17 @@ void Ravi::publish_private() {
   std_msgs::msg::Float32 msg;
 
   /* Publish the control references */
-  msg.data = this->desired_surge_;
-  this->surge_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = this->desired_surge_;
+  velocity_ref.y = std::numeric_limits<double>::quiet_NaN();
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
 
   // desired yaw in degrees
-  msg.data = farol2_utils::rad2deg(farol2_utils::wrapTo2Pi(this->desired_yaw_));
-  this->yaw_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 yaw_ref;
+  yaw_ref.x = yaw_ref.y = std::numeric_limits<double>::quiet_NaN();
+  yaw_ref.z = farol2_utils::rad2deg(farol2_utils::wrapTo2Pi(this->desired_yaw_));
+  yaw_pub_->publish(yaw_ref);
 
   // Publish path gamma
   msg.data = this->path_state_.gamma;

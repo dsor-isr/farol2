@@ -1,3 +1,5 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "ILOS.h"
 
 /* ------------------------------------------------------------------ */
@@ -5,8 +7,8 @@
 /* ------------------------------------------------------------------ */
 ILOS::ILOS(double delta,
            double ki,
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub,
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
            rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr gamma_pub,
            rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client) :
   surge_pub_(surge_pub),
@@ -91,12 +93,17 @@ void ILOS::callPFController(double dt) {
 void ILOS::publish_private() {
   std_msgs::msg::Float32 msg;
 
-  msg.data = this->desired_surge_;
-  this->surge_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = this->desired_surge_;
+  velocity_ref.y = std::numeric_limits<double>::quiet_NaN();
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
 
   /* Yaw reference in degrees, wrapped to [0, 360) */
-  msg.data = farol2_utils::rad2deg(farol2_utils::wrapTo2Pi(this->desired_yaw_));
-  this->yaw_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 yaw_ref;
+  yaw_ref.x = yaw_ref.y = std::numeric_limits<double>::quiet_NaN();
+  yaw_ref.z = farol2_utils::rad2deg(farol2_utils::wrapTo2Pi(this->desired_yaw_));
+  yaw_pub_->publish(yaw_ref);
 
   /* Gamma for cooperative path following */
   msg.data = this->path_state_.gamma;

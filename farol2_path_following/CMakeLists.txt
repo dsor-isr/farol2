@@ -11,6 +11,7 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(farol2_interfaces REQUIRED)
+find_package(farol2_inner_loop REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(eigen3_cmake_module REQUIRED)
 find_package(Eigen3 REQUIRED)
@@ -23,12 +24,12 @@ find_package(rosidl_default_generators REQUIRED)
 # find_package(<dependency> REQUIRED)
 
 # Collect all .msg and .srv files
-# file(GLOB MSG_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "msg/*.msg")
+file(GLOB MSG_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "msg/*.msg")
 file(GLOB SRV_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "srv/*.srv")
 
 # Generate messages and services
 rosidl_generate_interfaces(${PROJECT_NAME}
-  # ${MSG_FILES}
+  ${MSG_FILES}
   ${SRV_FILES}
   DEPENDENCIES std_msgs geometry_msgs
 )
@@ -61,6 +62,7 @@ ament_target_dependencies(
   std_msgs
   std_srvs
   farol2_interfaces
+  farol2_inner_loop
   Eigen3
   eigen3_cmake_module
   farol2_waypoint
@@ -89,6 +91,9 @@ install(DIRECTORY launch
 )
 
 if(BUILD_TESTING)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  add_launch_test(test/test_start_modes_launch.py TIMEOUT 60
+    ARGS "node_executable:=$<TARGET_FILE:path_following_node>")
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
   # comment the line when a copyright and license is added to all source files
