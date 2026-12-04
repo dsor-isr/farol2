@@ -126,20 +126,6 @@ def generate_launch_description():
         }.items()
     )
 
-    console = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([
-            PathJoinSubstitution([
-                FindPackageShare('farol2_console'), 'launch', 'farol2_console.launch.py'
-            ])
-        ]),
-        launch_arguments={
-            'vehicle_name': LaunchConfiguration('vehicle_name'),
-            'vehicle_id': LaunchConfiguration('vehicle_id'),
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
-            'config_to_use': LaunchConfiguration('config_to_use'),
-        }.items()
-    )
-
     return LaunchDescription([
         # args
         vehicle_name_arg,
@@ -154,5 +140,4 @@ def generate_launch_description():
         waypoint,
         path_following,
         planning,
-        console,
     ])

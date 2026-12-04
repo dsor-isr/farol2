@@ -6,3 +6,10 @@
     ros__parameters:
       node_frequency: 10.0
       frame_id: "Path_frame"
+
+  console_parser:
+    ros__parameters:
+      node_frequency: 5.0
+      path_folder: "../paths_from_console"
+      vehicle_id: 3
+      console_new: false

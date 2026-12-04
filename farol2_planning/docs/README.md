@@ -5,6 +5,9 @@ This package implements the equations of paths parameterized by a path parameter
 
 ## Nodes
 * [paths](paths.md)
+* `console_parser`: parses mission strings and requests paths and path following.
+  Runs under `/<vehicle>/planning`, with parameters in each vehicle's
+  `planning.yaml`. Its existing `/<vehicle>/addons/` topics are preserved.
 * [vertical_manager](vertical_manager.md)
 
 ## Messages

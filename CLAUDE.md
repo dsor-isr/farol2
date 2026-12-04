@@ -89,12 +89,12 @@ farol2_interfaces  shared msgs (NavigationState, ThrusterRPM, ControlSurfaceAngl
 farol2_utils       angles.hpp (deg/rad, wrap), geometry, LPF/MAF/notch filters, parameter + validation helpers, StaticTransformLookup
 farol2_sim         sim_clock + vehicle_sim (6-DOF dynamics, thrusters, rudder, sensors)
 farol2_nav         filter_node: sample_and_hold + optional plugin pipeline (src/filters/)
-farol2_planning    path_node: path sections (line/arc/circle/bernoulli) + speed profiles, via services
+farol2_planning    path_node: path sections + speed profiles; console_parser: mission strings; vertical_manager
 farol2_path_following  path_following_node: 11 algorithms in src/algorithms/, switched via services
 farol2_waypoint    waypoint_node: wp_standard / wp_loose / wp_heading
 farol2_inner_loop  inner_loop_node (per-axis PID + reference generator) and open_loop (surge ref -> RPM)
 farol2_allocation  allocation_node: body wrench -> thruster RPM (TF-derived pseudo-inverse) or rudder angle
-farol2_console     console_parser (mission strings) + console_server.py (HTTP UI); not included by start_farol2
+farol2_console     legacy console_server.py (HTTP UI) + nav2console_state; not included by start_farol2
 farol2_cli         bash `farol` helper CLI (build/clean/bag/drivers/kill)
 ```
 Data flow: sensors (`measurement/*`) -> nav filter -> `nav/filter/state` -> {planning + path_following | waypoint} -> `inner_loop/ref/*` -> inner_loop -> `allocation/{thrust,torque}_*` -> allocation -> `allocation/rpm_command`, `allocation/control_surface_angle` -> sim or drivers.
@@ -140,7 +140,7 @@ All names below are under `/<vehicle><id>/`. Loop rate is `node_frequency` (10 H
 - Sim time starts near 0 and jumps when the first `/clock` arrives; nodes log one "dt value abnormal" warning at startup. `ros2 node list` via the daemon can be stale; use `--no-daemon`.
 - `farol kill ros` (`farol2_cli/libexec/farol-kill-ros`) kills every process of the user matching broad patterns such as `ros2` or `/install/.*/lib/`; do not use it on shared machines.
 - Vehicle sim refuses to start without an advancing `/clock` in the same domain (start the world first); a second world in the same domain is rejected.
-- `farol2_console` writes mission files relative to its working directory (`path_folder`) and opens an HTTP port (`PORT`, 7080).
+- `farol2_planning`'s `console_parser` writes mission files relative to its working directory (`path_folder`). The legacy `farol2_console` server opens an HTTP port (`PORT`, 7080).
 - `docs/` folders contain large PNGs; skip them when grepping.
 
 ## Do / Don't

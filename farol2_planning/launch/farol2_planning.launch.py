@@ -93,6 +93,36 @@ def generate_launch_description():
     ]
   )
 
+  console_parser_node = Node(
+    package='farol2_planning',
+    namespace=PathJoinSubstitution([vehicle_ns, 'planning']),
+    executable='console_parser_node',
+    name='console_parser',
+    output='screen',
+    parameters=params,
+    remappings=[
+      # Subscribers
+      ('Mission_String', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/Mission_String')]),
+      ('state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
+      ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
+      # Publishers
+      ('Path_Section', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/path_section')]),
+      ('Formation', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/formation')]),
+      ('biased_formation', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/biased_formation')]),
+      ('WPRef', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/WPRef')]),
+      ('DepthRef', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/depth')]),
+      ('AltRef', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/altitude')]),
+      ('FullMission', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/addons/full_mission')]),
+      # Services
+      ('reset_path', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/ResetPath')]),
+      ('arc2d_path', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/SpawnArc2DPath')]),
+      ('line_path', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/SpawnLinePath')]),
+      ('set_speed', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/SetConstVdVehicle')]),
+      ('pf_start', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/Start')]),
+      ('pf_stop', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/Stop')]),
+    ]
+  )
+
   vertical_manager_node = Node(
     package='farol2_planning',
     namespace=PathJoinSubstitution([vehicle_ns, 'planning']),
@@ -125,5 +155,6 @@ def generate_launch_description():
     config_to_use,
     # nodes
     paths_node,
+    console_parser_node,
     vertical_manager_node,
   ])
