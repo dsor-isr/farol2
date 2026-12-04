@@ -11,6 +11,7 @@ ConsoleParser::ConsoleParser() : Node("console_parser",
     initializePublishers();
     initializeServices();
     initializeTimer();
+    timer_->cancel(); // Start publishing only for explicit depth/altitude commands.
 
     depth_end = rclcpp::Time(0,1);
 }
@@ -58,10 +59,10 @@ void ConsoleParser::initializePublishers() {
                 TOPIC_PUB_WP_REF, 1);
 
   altitude_pub_ = create_publisher<std_msgs::msg::Float32>(
-                    TOPIC_PUB_DEPTH_REF, 1);
+                    TOPIC_PUB_ALT_REF, 1);
 
   depth_pub_ = create_publisher<std_msgs::msg::Float32>(
-                TOPIC_PUB_ALT_REF, 1);
+                TOPIC_PUB_DEPTH_REF, 1);
 
   fullpath_pub_ = create_publisher<farol2_interfaces::msg::MultiSection>(
                     TOPIC_PUB_FULL_MISSION, 1);
