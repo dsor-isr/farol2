@@ -18,6 +18,7 @@ Waypoint::~Waypoint() = default;
 void Waypoint::loadParams() {
   node_frequency_ = declare_parameter<double>("node_frequency");
   cdist_ = declare_parameter<double>("cdist");
+  open_loop_ = declare_parameter<bool>("open_loop", false);
   delta_t_ = declare_parameter<double>("delta_t");
 
   /* Waypoint type 1 gains */
@@ -187,7 +188,7 @@ void Waypoint::sendWpStandardService(const std::shared_ptr<farol2_waypoint::srv:
   RCLCPP_INFO(get_logger(), "Sending Waypoint");
 
   // create pointer to new controller
-  WaypointController *aux_wp = new WpStandard(u_ref_pub_, yaw_ref_pub_);
+  WaypointController *aux_wp = new WpStandard(u_ref_pub_, yaw_ref_pub_, open_loop_);
   // set the gains
   aux_wp->setGains(std::vector<double>{cdist_, ku_, ks_});
   // substitute node pointer of the controller

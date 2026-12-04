@@ -76,6 +76,7 @@ private:
 
   // Parameters from Yaml
   double cdist_;
+  bool open_loop_;
 
   // Type 1 (Standard or Loose)
   double ku_;

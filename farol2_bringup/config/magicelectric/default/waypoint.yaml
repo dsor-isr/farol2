@@ -5,6 +5,7 @@
   waypoint:
     ros__parameters:
       node_frequency: 10.0
+      open_loop: true
       cdist: 15.0
       delta_t: 5.0
       type1:

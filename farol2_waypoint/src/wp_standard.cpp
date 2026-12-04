@@ -3,8 +3,9 @@
 #include "wp_standard.h"
 
 WpStandard::WpStandard(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
-                       rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub)
-      : surge_pub_(surge_pub), yaw_pub_(yaw_pub) {}
+                       rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
+                       bool open_loop)
+      : surge_pub_(surge_pub), yaw_pub_(yaw_pub), open_loop_(open_loop) {}
 
  void WpStandard::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_flag) {
     // parameters from config
@@ -51,14 +52,13 @@ WpStandard::WpStandard(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr
                                               tanh(-fabs(yaw_err) * 2 * M_PI / err_0_gain + 
                                                    M_PI) * 0.5;
 
-      u_ref *= gain; 
+      u_ref = open_loop_ ? 0.3 : u_ref * gain;
     } else // waypoint was reached, holding position
     {
       u_ref = 0;
       yaw_ref = getYawOut();
     }
-    // setSurgeOut(u_ref);
-    setSurgeOut(0.3); // !!!!! FIX for magic electric open loop !!!!!
+    setSurgeOut(u_ref);
     setYawOut(yaw_ref);
 
   }
