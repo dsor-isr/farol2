@@ -12,9 +12,10 @@ holds the previous value of the other field. Both are vectors in body axes after
 the mounting correction. Startup initialization uses GNSS and IMU, so it does not
 wait for both mutually exclusive DVL modes.
 
-Magic Electric's odometer provides measured through-water velocity. Its active
-pipeline uses sample-and-hold followed by the current estimator; the water-velocity predictor
-stage is disabled because it would overwrite the odometer measurement.
+All vehicle navigation configurations enable `water_velocity_predictor` followed
+by `horizontal_ckf`. Magic Electric's odometer supplies measured through-water
+velocity, which takes priority over the separately retained model prediction.
+Vehicles without water-velocity measurements use the prediction as fallback.
 
 At each timer tick:
 
@@ -58,6 +59,7 @@ The timer runs at `node_frequency` and computes `dt` from wall time. On each tic
 Then each key in `filters` instantiates one plugin:
 
 - `current_estimator`
+- `horizontal_ckf` (alternative position/ground-velocity/current estimator)
 - `yaw_rate_ekf`
 
 Unknown keys are skipped with a warning.
@@ -93,6 +95,7 @@ Plugin parameters live under:
 
 - `plugins.sample_and_hold.*`
 - `plugins.current_estimator.*`
+- `plugins.horizontal_ckf.*`
 - `plugins.yaw_rate_ekf.*`
 
 See dedicated filter pages below for details.
@@ -101,6 +104,7 @@ See dedicated filter pages below for details.
 
 - [sample_and_hold](sample_and_hold.md)
 - [current_estimator](current_estimator.md)
+- [horizontal_ckf](horizontal_ckf.md)
 - [yaw_rate_ekf](yaw_rate_ekf.md)
 
 ## Adding a new filter plugin

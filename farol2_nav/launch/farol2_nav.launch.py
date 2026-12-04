@@ -102,7 +102,9 @@ def generate_launch_description():
       ## instead we roll like this, every new filter plugin needs to be added here manually:
       ##############################################################################################################################
       ('sample_and_hold/state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/sample_and_hold/state')]),
+      ('water_velocity_predictor/state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/water_velocity_predictor/state')]),
       ('current_estimator/state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/current_estimator/state')]),
+      ('horizontal_ckf/state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/horizontal_ckf/state')]),
       ('yaw_rate_ekf/state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/yaw_rate_ekf/state')]),
     ]
   )

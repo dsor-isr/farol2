@@ -47,6 +47,7 @@ add_executable(filter_node
   src/filter_node.cpp
   src/filters/sample_and_hold.cpp
   src/filters/current_estimator.cpp
+  src/filters/horizontal_ckf.cpp
   src/filters/yaw_rate_ekf.cpp
   src/filters/water_velocity_predictor.cpp
 )
@@ -116,9 +117,22 @@ if(BUILD_TESTING)
   target_compile_features(test_missing_inputs PRIVATE cxx_std_17)
   ament_target_dependencies(test_missing_inputs
     rclcpp sensor_msgs geometry_msgs tf2 tf2_eigen tf2_ros
-    farol2_interfaces farol2_utils
+    farol2_interfaces farol2_utils farol2_allocation
   )
   target_link_libraries(test_missing_inputs ${cpp_typesupport_target} ${GEOGRAPHIC_LIB} Eigen3::Eigen)
+  ament_add_gtest(test_horizontal_ckf
+    test/test_horizontal_ckf.cpp
+    src/filters/horizontal_ckf.cpp
+    src/filters/sample_and_hold.cpp
+    src/filters/water_velocity_predictor.cpp
+  )
+  target_include_directories(test_horizontal_ckf PRIVATE include)
+  target_compile_features(test_horizontal_ckf PRIVATE cxx_std_17)
+  ament_target_dependencies(test_horizontal_ckf
+    rclcpp sensor_msgs geometry_msgs tf2 tf2_eigen tf2_ros
+    farol2_interfaces farol2_utils farol2_allocation
+  )
+  target_link_libraries(test_horizontal_ckf ${GEOGRAPHIC_LIB} Eigen3::Eigen)
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_copyright_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)

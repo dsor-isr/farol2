@@ -7,16 +7,58 @@
       node_frequency: 10.0
       publish_all_steps: true
 
-      filters: 
-        - "" 
+      filters:
+        - "water_velocity_predictor"
+        - "horizontal_ckf"
+
       measurements:
         - "gnss"
         - "imu"
         - "velocity_over_ground"
+        - "velocity_through_water"
         - "altimeter"
         - "thruster_rpm"
 
       plugins:
+        horizontal_ckf:
+          overwrite_position: true
+          overwrite_velocity_over_ground: true
+          overwrite_current: true
+          process_noise_pos: 0.1
+          process_noise_velocity: 0.2
+          process_noise_current: 0.01
+          measurement_noise_pos: 1.0
+          measurement_noise_velocity_over_ground: 0.01
+          measurement_noise_velocity_through_water: 0.01
+          model_velocity_variance: 1.0
+          init_cov_pos: 25.0
+          init_cov_velocity: 1.0
+          init_cov_current: 1.0
+          init_current_speed: 0.0
+          init_current_direction: 0.0
+          water_velocity_timeout: 1.0
+          utm_northp: true
+
+        # Planar model: existing hull parameters and allocation thrust curves.
+        water_velocity_predictor:
+          propulsion_model: thrusters
+          thruster_frames:
+            - thruster_portside_link
+            - thruster_starboard_link
+          thrust_curve_forward: [1.77778e-06, 0.0, 0.0]
+          thrust_curve_reverse: [-1.77778e-06, 0.0, 0.0]
+          rpm_min: -5000.0
+          rpm_max: 5000.0
+          m_u: 620.0
+          m_uv: -10.0
+          m_r: 4.64
+          x_u: -0.2
+          x_uu: -25.0
+          Y_v: -55.1
+          Y_vv: -101.3
+          damping: 4.14
+          damping_quadratic: 6.23
+
         sample_and_hold:
           initializer_measurements:
             - "gnss"

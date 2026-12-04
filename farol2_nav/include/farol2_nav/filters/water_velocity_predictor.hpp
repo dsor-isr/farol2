@@ -3,6 +3,8 @@
 #include <farol2_nav/filters/base_filter.hpp>
 
 #include <geometry_msgs/msg/vector3.hpp>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
 
 namespace farol2_nav
 {
@@ -19,6 +21,19 @@ public:
 
 private:
   double get_tau_r(double control_surface_angle_rad, double u, double v, double r) const;
+  bool get_thruster_wrench(const State & state, Eigen::Vector3d & tau);
+
+  // Thruster-only vehicles use all RPM feedback and the existing TF geometry.
+  bool thruster_only_{false};
+  std::string base_frame_{"base_link"};
+  std::vector<std::string> thruster_frames_{};
+  Eigen::Vector3d thrust_curve_forward_{Eigen::Vector3d::Zero()};
+  Eigen::Vector3d thrust_curve_reverse_{Eigen::Vector3d::Zero()};
+  Eigen::Matrix<double, 6, Eigen::Dynamic> allocation_matrix_{};
+  std::shared_ptr<tf2_ros::Buffer> tf_buffer_{};
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_{};
+  rclcpp::Clock::SharedPtr clock_{};
+  rclcpp::Logger logger_{rclcpp::get_logger("water_velocity_predictor")};
 
   // Surge/sway model parameters.
   double rpm_min_{-2000.0};

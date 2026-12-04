@@ -16,14 +16,30 @@
         - "thruster_rpm"
         - "control_surface_angle"
 
-      filters: 
-        # Odometer supplies measured water velocity; omit the model stage
-        # because it would overwrite that measurement.
-        # - "water_velocity_predictor"
-        - "current_estimator"
-        # - "yaw_rate_ekf"
-      
+      filters:
+        - "water_velocity_predictor"
+        - "horizontal_ckf"
+
       plugins:
+        horizontal_ckf:
+          overwrite_position: true
+          overwrite_velocity_over_ground: true
+          overwrite_current: true
+          process_noise_pos: 0.1
+          process_noise_velocity: 0.2
+          process_noise_current: 0.01
+          measurement_noise_pos: 1.0
+          measurement_noise_velocity_over_ground: 0.01
+          measurement_noise_velocity_through_water: 0.01
+          model_velocity_variance: 1.0
+          init_cov_pos: 25.0
+          init_cov_velocity: 1.0
+          init_cov_current: 1.0
+          init_current_speed: 0.0
+          init_current_direction: 0.0
+          water_velocity_timeout: 1.0
+          utm_northp: true
+
         sample_and_hold:
           initializer_measurements:
             - "gnss"
@@ -66,6 +82,7 @@
           rudder_arm: 4.0
 
         water_velocity_predictor:
+          propulsion_model: propeller_rudder
           rpm_min: -2200.0
           rpm_max: 2200.0
           rpm_rate_limit: 200.0

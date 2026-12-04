@@ -46,3 +46,6 @@ In practice, this acts like a sample-and-hold stage: each tick uses the latest a
 - `plugins.sample_and_hold.initializer_measurements` controls which valid measurements must be accepted before this filter is considered initialized. When omitted, it defaults to `measurements`. An IMU initializer requires valid orientation and angular velocity.
 - Invalid measurements leave previously accepted values unchanged. Fields with no accepted source remain NaN; no freshness timeout is applied.
 - It does not estimate hidden states; it only maps measurements.
+- Velocity update flags identify newly accepted samples. Nonzero velocity
+  timestamps must increase. Water-velocity age is tracked for downstream
+  `horizontal_ckf` source selection; sample-and-hold itself still holds the value.

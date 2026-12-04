@@ -50,6 +50,7 @@ void SampleAndHoldFilter::configure(rclcpp::Node & node)
   frame_prefix_ = node.declare_parameter<std::string>("frame_prefix", "");
   base_frame_ = frame_prefix_ + "base_link";
   static_tf_lookup_ = std::make_unique<farol2_utils::StaticTransformLookup>(node);
+  clock_ = node.get_clock();
 }
 
 bool SampleAndHoldFilter::has_initializer_measurement(const std::string & name) const
@@ -78,9 +79,14 @@ bool SampleAndHoldFilter::all_initializer_measurements_received() const
   return received_initializer_measurements_.size() >= initializer_measurements_.size();
 }
 
-void SampleAndHoldFilter::compute(double, const MeasurementSnapshot & m, State & s)
+void SampleAndHoldFilter::compute(double dt_s, const MeasurementSnapshot & m, State & s)
 {
   s_.position_updated = false;
+  s_.velocity_over_ground_updated = false;
+  s_.velocity_through_water_updated = false;
+  if (std::isfinite(dt_s) && dt_s > 0.0) {
+    s_.water_velocity_measurement_age_s += dt_s;
+  }
   if (m.imu != nullptr) {
     const auto & T_base_sensor =
       static_tf_lookup_->lookup(base_frame_, m.imu->header.frame_id);
@@ -189,6 +195,7 @@ void SampleAndHoldFilter::compute(double, const MeasurementSnapshot & m, State &
   }
 
   if (m.velocity_over_ground != nullptr) {
+    const int64_t stamp_ns = rclcpp::Time(m.velocity_over_ground->header.stamp).nanoseconds();
     const auto & T_base_sensor =
       static_tf_lookup_->lookup(base_frame_, m.velocity_over_ground->header.frame_id);
 
@@ -199,18 +206,24 @@ void SampleAndHoldFilter::compute(double, const MeasurementSnapshot & m, State &
       m.velocity_over_ground->vector.x,
       m.velocity_over_ground->vector.y,
       m.velocity_over_ground->vector.z);
-    if (velocity_sensor.allFinite() &&
+    if ((stamp_ns == 0 || stamp_ns > last_ground_velocity_stamp_ns_) &&
+      velocity_sensor.allFinite() &&
       (sensor_offset_body.isZero(0.0) || angular_velocity_body.allFinite()))
     {
       s_.velocity_over_ground_body = rotation_bs * velocity_sensor;
       if (!sensor_offset_body.isZero(0.0)) {
         s_.velocity_over_ground_body -= angular_velocity_body.cross(sensor_offset_body);
       }
+      s_.velocity_over_ground_updated = true;
+      if (stamp_ns != 0) {
+        last_ground_velocity_stamp_ns_ = stamp_ns;
+      }
       mark_received("velocity_over_ground");
     }
   }
 
   if (m.velocity_through_water != nullptr) {
+    const int64_t stamp_ns = rclcpp::Time(m.velocity_through_water->header.stamp).nanoseconds();
     const auto & T_base_sensor =
       static_tf_lookup_->lookup(base_frame_, m.velocity_through_water->header.frame_id);
 
@@ -221,13 +234,21 @@ void SampleAndHoldFilter::compute(double, const MeasurementSnapshot & m, State &
       m.velocity_through_water->vector.x,
       m.velocity_through_water->vector.y,
       m.velocity_through_water->vector.z);
-    if (velocity_sensor.allFinite() &&
+    if ((stamp_ns == 0 || stamp_ns > last_water_velocity_stamp_ns_) &&
+      velocity_sensor.allFinite() &&
       (sensor_offset_body.isZero(0.0) || angular_velocity_body.allFinite()))
     {
       s_.velocity_through_water_body = rotation_bs * velocity_sensor;
       if (!sensor_offset_body.isZero(0.0)) {
         s_.velocity_through_water_body -= angular_velocity_body.cross(sensor_offset_body);
       }
+      s_.velocity_through_water_updated = true;
+      if (stamp_ns != 0) {
+        last_water_velocity_stamp_ns_ = stamp_ns;
+      }
+      // Zero-stamped messages use arrival time; stamped messages retain their source age.
+      s_.water_velocity_measurement_age_s = stamp_ns == 0 ? 0.0 :
+        std::max(0.0, static_cast<double>(clock_->now().nanoseconds() - stamp_ns) * 1e-9);
       mark_received("velocity_through_water");
     }
   }

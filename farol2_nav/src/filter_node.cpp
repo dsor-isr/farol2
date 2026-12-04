@@ -2,6 +2,7 @@
 
 #include <farol2_nav/filters/sample_and_hold.hpp>
 #include <farol2_nav/filters/current_estimator.hpp>
+#include <farol2_nav/filters/horizontal_ckf.hpp>
 #include <farol2_nav/filters/yaw_rate_ekf.hpp>
 #include <farol2_nav/filters/water_velocity_predictor.hpp>
 #include <farol2_utils/angles.hpp>
@@ -130,6 +131,8 @@ void FilterNode::build_pipeline()
     std::unique_ptr<farol2_nav::filters::BaseFilter> filter;
     if (key == "current_estimator") {
       filter = std::make_unique<farol2_nav::filters::CurrentEstimatorFilter>();
+    } else if (key == "horizontal_ckf") {
+      filter = std::make_unique<farol2_nav::filters::HorizontalCkfFilter>();
     } else if (key == "yaw_rate_ekf") {
       filter = std::make_unique<farol2_nav::filters::YawRateEkfFilter>();
     } else if (key == "water_velocity_predictor") {

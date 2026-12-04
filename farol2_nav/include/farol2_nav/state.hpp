@@ -20,6 +20,9 @@ struct State
 
   // True only when sample-and-hold accepts a position measurement this tick.
   bool position_updated{false};
+  bool velocity_over_ground_updated{false};
+  bool velocity_through_water_updated{false};
+  double water_velocity_measurement_age_s{std::numeric_limits<double>::infinity()};
 
   // Position
   double latitude{unavailable};
@@ -37,6 +40,8 @@ struct State
   // Velocities
   Eigen::Vector3d velocity_over_ground_body{Eigen::Vector3d::Constant(unavailable)};
   Eigen::Vector3d velocity_through_water_body{Eigen::Vector3d::Constant(unavailable)};
+  // Separate model output so a predictor cannot destroy the measured water velocity.
+  Eigen::Vector3d predicted_water_velocity_body{Eigen::Vector3d::Constant(unavailable)};
   double course_over_ground{unavailable};
   Eigen::Vector3d current_velocity_ned{Eigen::Vector3d::Constant(unavailable)};
 
