@@ -86,12 +86,8 @@ public:
     surface_service_ = create_service<Trigger>("surface",
         [this](std::shared_ptr<rclcpp::Service<Trigger>> service,
         std::shared_ptr<rmw_request_id_t> header, std::shared_ptr<Trigger::Request>) {
-          select("depth", 0.0F, deferredReply<Trigger>(service, header));
-      });
-    stop_service_ = create_service<Trigger>("stop_vertical",
-        [this](std::shared_ptr<rclcpp::Service<Trigger>> service,
-        std::shared_ptr<rmw_request_id_t> header, std::shared_ptr<Trigger::Request>) {
-          select("idle", nan(), deferredReply<Trigger>(service, header));
+          select(nearSurface() ? "idle" : "depth", 0.0F,
+            deferredReply<Trigger>(service, header), true);
       });
     timer_ = create_wall_timer(std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(1.0 / frequency)), [this]() {tick();});
@@ -107,6 +103,7 @@ private:
     Clock::time_point started;
     int64_t request_id;
     uint64_t generation;
+    bool surface;
   };
 
   static float nan() {return std::numeric_limits<float>::quiet_NaN();}
@@ -126,6 +123,12 @@ private:
            std::chrono::duration<double>(Clock::now() - received).count() < timeout;
   }
 
+  bool nearSurface() const
+  {
+    return fresh(nav_received_, nav_timeout_) && std::isfinite(nav_.depth) &&
+           nav_.depth <= tolerance_;
+  }
+
   template<typename Service>
   static Reply deferredReply(
     std::shared_ptr<rclcpp::Service<Service>> service,
@@ -141,24 +144,24 @@ private:
 
   void release(const std::string & state, const std::string & message)
   {
-    active_ = confirmed_ = false;
+    active_ = confirmed_ = surfacing_ = false;
     mode_ = "idle";
     target_ = nan();
     state_ = state;
     message_ = message;
   }
 
-  void select(const std::string & mode, float target, Reply reply)
+  void select(const std::string & mode, float target, Reply reply, bool surface = false)
   {
     if (mode == "idle") {
-      // Stop always withdraws the stream immediately, even if set_modes is down.
+      // Arrival withdraws the stream immediately, even if set_modes is down.
       if (pending_) {
         modes_->remove_pending_request(pending_->request_id);
         auto previous = std::move(pending_->reply);
         pending_.reset();
-        previous(false, "Superseded by stop_vertical");
+        previous(false, "Superseded by surface completion");
       }
-      release("idle", "Vertical reference stopped");
+      release("idle", "Surface reached; releasing vertical control");
     } else if (pending_) {
       reply(false, "A vertical mode request is already in progress");
       return;
@@ -178,7 +181,7 @@ private:
     auto request = std::make_shared<SetModes::Request>();
     request->vertical_mode = mode;  // Empty velocity/attitude preserve horizontal selections.
     const auto generation = ++generation_;
-    pending_ = Pending{mode, target, std::move(reply), Clock::now(), 0, generation};
+    pending_ = Pending{mode, target, std::move(reply), Clock::now(), 0, generation, surface};
     auto future = modes_->async_send_request(request,
         [this, generation](rclcpp::Client<SetModes>::SharedFuture result) {
           if (!pending_ || pending_->generation != generation) {return;}
@@ -188,11 +191,16 @@ private:
           message_ = response->message;
           if (response->success) {
             if (command.mode == "idle") {
-              release("idle", "Vertical control stopped");
+              release("reached", "Surface reached; vertical control released");
+            } else if (command.surface && nearSurface()) {
+              // Navigation may have reached the surface while mode selection was pending.
+              select("idle", nan(), std::move(command.reply), true);
+              return;
             } else {
               mode_ = command.mode;
               target_ = command.target;
               active_ = true;
+              surfacing_ = command.surface;
               confirmed_ = false;
               selected_ = Clock::now();
               state_ = "waiting";
@@ -237,6 +245,9 @@ private:
         release("failed", "Vertical mode overridden: " + inner_.vertical_reason);
       }
     }
+    if (active_ && surfacing_ && nearSurface()) {
+      select("idle", nan(), [](bool, const std::string &) {}, true);
+    }
     publishReference();
     publishStatus();
   }
@@ -250,6 +261,7 @@ private:
     status.target = target_;
     status.measurement = status.error = nan();
     status.state = state_;
+    status.reached = state_ == "reached";
     status.message = message_;
     if (active_) {
       status.state = "waiting";
@@ -280,7 +292,7 @@ private:
   }
 
   double service_timeout_, status_timeout_, nav_timeout_, tolerance_;
-  bool active_{false}, confirmed_{false};
+  bool active_{false}, confirmed_{false}, surfacing_{false};
   std::string mode_{"idle"}, state_{"idle"}, message_{"No vertical command"};
   float target_{nan()};
   uint64_t generation_{0};
@@ -295,7 +307,7 @@ private:
   rclcpp::Client<SetModes>::SharedPtr modes_;
   rclcpp::Service<Depth>::SharedPtr depth_service_;
   rclcpp::Service<Altitude>::SharedPtr altitude_service_;
-  rclcpp::Service<Trigger>::SharedPtr surface_service_, stop_service_;
+  rclcpp::Service<Trigger>::SharedPtr surface_service_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

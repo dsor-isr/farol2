@@ -92,10 +92,9 @@ class TestVerticalManager(unittest.TestCase):
             'depth': node.create_client(DiveToDepth, 'dive_to_depth'),
             'altitude': node.create_client(DiveToAltitude, 'dive_to_altitude'),
             'surface': node.create_client(Trigger, 'surface'),
-            'stop': node.create_client(Trigger, 'stop_vertical'),
             'modes': node.create_client(SetModes, 'set_modes'),
         }
-        for key in ('depth', 'altitude', 'surface', 'stop'):
+        for key in ('depth', 'altitude', 'surface'):
             self.assertTrue(self.clients[key].wait_for_service(timeout_sec=10))
 
     def pump(self, seconds=.25):
@@ -169,10 +168,6 @@ class TestVerticalManager(unittest.TestCase):
         self.assertAlmostEqual(self.depths[-1].data, 0.)
         self.assertAlmostEqual(self.forces[-1].data, -6.)
         self.assertEqual(self.inner[-1].velocity_mode, 'velocity_water_2d')
-        nav.depth = 0.
-        self.pump()
-        self.assertEqual(self.statuses[-1].state, 'reached')
-
         # Stale navigation cannot report arrival; the inner loop inhibits thrust.
         nav_timer.cancel()
         self.pump(.5)
@@ -181,14 +176,24 @@ class TestVerticalManager(unittest.TestCase):
         self.assertFalse(self.inner[-1].active[2])
         nav_timer.reset()
 
-        self.assertTrue(self.call('stop').success)
-        self.pump()
+        # Near the surface, release control and keep completion latched.
+        nav.depth = .05
+        self.pump(.4)
+        self.assertEqual(self.statuses[-1].state, 'reached')
+        self.assertTrue(self.statuses[-1].reached)
+        self.assertFalse(self.statuses[-1].reference_active)
+        self.assertEqual(self.inner[-1].vertical_mode, 'idle')
+        self.assertFalse(self.inner[-1].active[2])
         count = len(self.depths)
+        nav.depth = 1.
         self.pump(.4)
         self.assertEqual(len(self.depths), count)
-        self.assertEqual(self.inner[-1].vertical_mode, 'idle')
-        self.assertFalse(self.statuses[-1].reference_active)
-        self.assertEqual(self.statuses[-1].state, 'idle')
+        self.assertEqual(self.statuses[-1].state, 'reached')
+        nav.depth = .05
+        self.pump()
+        self.assertTrue(self.call('surface').success)
+        self.pump()
+        self.assertEqual(len(self.depths), count)  # No zero-depth pulse when already surfaced.
 
         # A manual nonzero heave command takes ownership; no automatic re-enable.
         self.assertTrue(self.call('modes', velocity_mode='velocity_water_3d').success)
@@ -220,13 +225,13 @@ class TestVerticalManager(unittest.TestCase):
             self.assertIn('unavailable', response.message)
         self.assertFalse(self.depths)
         self.assertFalse(self.altitudes)
-        self.assertTrue(self.call('stop').success)
 
     def test_planning_launch_vehicle_wiring(self):
         self.node = rclpy.create_node('launch_probe', namespace='myellow79')
         self.addCleanup(self.node.destroy_node)
         nav_pub = self.node.create_publisher(NavigationState, 'nav/filter/state', 1)
-        self.node.create_timer(.03, lambda: nav_pub.publish(NavigationState(depth=1.)))
+        nav = NavigationState(depth=1.)
+        self.node.create_timer(.03, lambda: nav_pub.publish(nav))
         statuses, references = [], []
         self.node.create_subscription(VerticalManagerStatus, 'planning/vertical_status',
                                       statuses.append, 10)
@@ -239,8 +244,12 @@ class TestVerticalManager(unittest.TestCase):
         self.assertTrue(statuses[-1].reference_active)
         self.assertEqual(statuses[-1].state, 'tracking')
         self.assertAlmostEqual(references[-1].data, 3.)
-        stop = self.node.create_client(Trigger, 'planning/stop_vertical')
-        self.assertTrue(self.result(stop.call_async(Trigger.Request())).success)
+        surface = self.node.create_client(Trigger, 'planning/surface')
+        self.assertTrue(self.result(surface.call_async(Trigger.Request())).success)
+        nav.depth = .05
+        self.pump(.4)
+        self.assertFalse(statuses[-1].reference_active)
+        self.assertTrue(statuses[-1].reached)
 
     def test_deferred_replies_and_failures(self):
         self.probe('vertical_mock')
@@ -251,6 +260,9 @@ class TestVerticalManager(unittest.TestCase):
         status.active[2] = True
         status.source[2] = 'depth'
         status_timer = self.node.create_timer(.03, lambda: status_pub.publish(status))
+        nav_pub = self.node.create_publisher(NavigationState, 'nav_state', 1)
+        nav = NavigationState(depth=2.)
+        self.node.create_timer(.03, lambda: nav_pub.publish(nav))
         self.pump()
         self.assertFalse(self.call('depth', depth=2.).success)  # No service.
         requests, delayed = [], []
@@ -294,11 +306,13 @@ class TestVerticalManager(unittest.TestCase):
         self.assertEqual(self.statuses[-1].mode, 'depth')
         self.assertAlmostEqual(self.depths[-1].data, 2.)
 
-        # Stop preempts an in-flight selection, and a late reply cannot revive it.
+        # Surface completion preempts an in-flight selection; late replies cannot revive it.
         accept = True
         change = self.send('altitude', altitude=4.)
         self.pump(.1)
-        stop = self.send('stop')
+        nav.depth = .05
+        self.pump(.1)
+        surface = self.send('surface')
         self.pump(.1)
         self.assertFalse(self.result(change).success)
         count = len(self.depths)
@@ -308,10 +322,11 @@ class TestVerticalManager(unittest.TestCase):
         delayed.pop(0).set_result(None)
         self.pump(.1)
         delayed.pop(0).set_result(None)
-        self.assertTrue(self.result(stop).success)
+        self.assertTrue(self.result(surface).success)
         self.pump()
         self.assertFalse(self.statuses[-1].reference_active)
         self.assertFalse(self.altitudes)
+        self.assertTrue(self.statuses[-1].reached)
 
         # A timed-out remote call has an uncertain outcome; withdraw references.
         change = self.send('depth', depth=7.)
@@ -325,6 +340,7 @@ class TestVerticalManager(unittest.TestCase):
         self.assertFalse(self.statuses[-1].reference_active)
 
         delay = False
+        nav.depth = 2.
         self.assertTrue(self.call('depth', depth=2.).success)
         self.pump()
         status_timer.cancel()
@@ -338,12 +354,16 @@ class TestVerticalManager(unittest.TestCase):
         self.pump()
         self.assertEqual(len(self.depths), count)
 
-        # Withdraw the stream even if a subsequent stop cannot contact set_modes.
+        # Withdraw the stream even if the final idle request times out.
         self.assertTrue(self.call('depth', depth=2.).success)
         self.pump()
+        nav.depth = .05
+        self.pump()
         delay = True
-        self.assertFalse(self.call('stop').success)
+        self.assertFalse(self.call('surface').success)
         self.pump()
         self.assertFalse(self.statuses[-1].reference_active)
+        self.assertEqual(self.statuses[-1].state, 'failed')
         delayed.pop(0).set_result(None)
         self.pump()
+        self.assertFalse(self.statuses[-1].reference_active)

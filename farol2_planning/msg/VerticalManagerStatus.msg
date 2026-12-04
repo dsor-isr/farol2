@@ -5,6 +5,7 @@ string state
 string mode
 # True while the manager is publishing a held reference, including while waiting for feedback.
 bool reference_active
+# Current tolerance check while holding a target; latched true after surface completes.
 bool reached
 # Metres. NaN when there is no held target or no valid, fresh measurement.
 float32 target

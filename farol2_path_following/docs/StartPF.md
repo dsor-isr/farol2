@@ -42,4 +42,4 @@ The [vertical manager](../../farol2_planning/docs/vertical_manager.md) holds the
 2 m depth reference after the service returns. The path-following node selects
 the matching 2D water/ground velocity mode on start and keeps publishing its
 horizontal motion references. Stopping path following leaves the depth target
-held; call `/myellow0/planning/stop_vertical` to release vertical control.
+held; call `/myellow0/planning/surface` to surface and release vertical control on arrival.
