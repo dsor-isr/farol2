@@ -91,7 +91,8 @@
   <joint name="base_to_gnss" type="fixed">
     <parent link="base_link"/>
     <child link="gnss_link"/>
-    <origin xyz="0.0 0.0 0.0" rpy="0 0 0"/>
+    <!-- Isaac mount (-0.1, 0, 0.163695103) in FLU, expressed here in FRD. -->
+    <origin xyz="-0.1 0.0 -0.163695103" rpy="0 0 0"/>
   </joint>
 
   <link name="imu_link"/>
