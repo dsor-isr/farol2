@@ -1,180 +1,323 @@
-# Cooperative path following
+# farol2_cpf
 
-`farol2_cpf` ports the Farol event-triggered CPF controller to ROS2. Vehicles
-exchange progress directly over DDS; no Wi-Fi server/client or acoustic transport
-is involved. Every vehicle keeps its own path follower and receives a correction
-in **gamma/s**, not m/s. Paths must have corresponding parameterizations.
+## Introduction
 
-## First simulation: three Medusas
+`cpf_node` synchronizes progress along the paths of cooperating vehicles. Each
+vehicle runs its own [path follower](../../farol2_path_following/docs/README.md)
+and exchanges its path parameter, gamma, with the other members of its fleet.
+CPF computes a local speed correction that makes vehicles ahead of their
+neighbors slow down and vehicles behind them speed up.
 
-Build and source from your workspace root:
+[Planning](../../farol2_planning/docs/README.md) supplies the path and nominal
+speed. The path follower applies the CPF correction and sends motion references
+to the [inner loop](../../farol2_inner_loop/docs/README.md). CPF does not load
+paths, start path following, or command actuators directly.
 
-```bash
-colcon build --symlink-install --packages-up-to farol2_cpf farol2_bringup farol2_path_following
-source install/setup.bash
+## What it does
+
+### Progress synchronization
+
+The node receives local `PathData` and stores each peer's last advertised gamma
+and nominal gamma speed. Between messages it predicts peer progress at constant
+nominal speed. The synchronization error is the local gamma minus the mean
+predicted gamma of its usable neighbors. A bounded correction, `vc`, is published
+to the local path follower.
+
+**Equal gamma must represent corresponding progress on the vehicles' paths.**
+CPF synchronizes a path parameter, not distance in metres or inter-vehicle
+separation. For example, parallel lines with matching parameterizations can
+produce a formation when their gamma values agree. Path geometry and parameter
+scaling must be chosen by the mission planner.
+
+The correction has units of **gamma/s**. Its effect on vehicle speed depends on
+the path derivative and the selected PF controller. See
+[CPF theory and gain tuning](cpf-theory.md) for the control law, prediction,
+event trigger and gain selection.
+
+### Fleet communication and topology
+
+All participants publish and subscribe to `/cpf/<fleet>/gamma`. The message's
+`vehicle_id` identifies its sender; each node ignores its own messages. ROS2 DDS
+distributes these samples directly, without a separate CPF communication server.
+Participants must have ROS2 discovery and matching QoS in the same ROS domain.
+
+The fleet name selects a communication group. For example, `/cpf/survey/gamma`
+and `/cpf/inspection/gamma` are independent groups even in the same ROS domain.
+Vehicle model names do not restrict membership: `myellow0`, `myellow1` and
+`myellow2` can cooperate using the same vehicle configuration and different IDs.
+Fleet names partition CPF traffic; vehicle namespaces still need to be unique
+within a ROS domain.
+
+The adjacency matrix selects which received samples affect each controller.
+`A[i,j] = 1` means vehicle **i uses vehicle j**. Rows and columns correspond
+directly to `vehicle_id`, starting at zero. The matrix must be square, at least
+2x2, binary and have a zero diagonal. Directed links are supported. IDs must be
+unique within a fleet and lie within the matrix dimensions.
+
+Gamma is advertised on the first usable local sample, when prediction error
+exceeds the event threshold, when nominal gamma speed changes, and at least once
+per `max_broadcast_interval` while local data remains fresh. Control and trigger
+checks run at `node_frequency`; gamma publication is not tied to every tick.
+
+### Data validity and transitions
+
+The node starts with coordination disabled and publishes zero correction. The
+[`Start` service](#start) enables it; fresh local path data and at least one usable
+neighbor are needed for a nonzero correction. CPF uses whichever configured
+neighbors have fresh data. It does not wait for all fleet members before running.
+
+Local and peer gamma/speed values must be finite. Unknown peer IDs are ignored.
+Freshness is measured from local receipt time. A peer marked inactive or older
+than `peer_timeout` is excluded. Without usable neighbors the correction is zero.
+Loss of local data clears the correction; a previously advertised participant
+announces itself inactive and resets its prediction/broadcast state. Fresh local
+data allows it to participate again while CPF remains enabled.
+
+[`Stop`](#stop) disables coordination, clears prediction state, announces
+withdrawal and publishes zero correction. A `mission_status` other than the PF
+code `6` also stops CPF. The next mission requires another Start call.
+
+Control, trigger and freshness timing use the node's ROS clock. Simulation pause
+therefore pauses these checks. A backward clock jump clears prediction/broadcast
+state and the correction. Sender timestamps are available for inspection;
+prediction uses receipt time and does not compensate for network delay.
+
+The path follower separately expires missing correction messages using its
+`vc_timeout` (default 1.0 ROS seconds), clears the correction when PF stops, and
+rejects nonfinite corrections. This also covers a CPF process that disappears
+without sending Stop.
+
+### Starting a cooperative mission
+
+1. Launch the vehicle stacks with a common ROS domain and fleet name. CPF nodes
+   are present but coordination is disabled. For Isaac Sim, use
+   `start_farol2.launch.py use_sim_time:=true`; Isaac supplies `/clock` and vehicle
+   measurements. Farol2's vehicle simulator is not part of that workflow.
+2. Stop any previous PF mission **before** replacing its paths: PF stop resets
+   its path. Load corresponding paths for all vehicles, set nominal speeds, and
+   initialize gamma if needed. Typical services are `SpawnLinePath`,
+   `SetConstVdVehicle` and `path_following/ResetVT`.
+3. Call `/<vehicle>/cooperative/Start` on every participant. CPF waits for fresh
+   path information and exchanges gamma as it becomes available.
+4. Call `/<vehicle>/path_following/Start` on every participant and check for
+   successful responses. PF advances along the paths; CPF adjusts the speed
+   correction. Starting PF before CPF also works, with ordinary PF until
+   coordination is enabled.
+
+Stopping only CPF leaves PF running at its nominal speed. Stop PF to leave the
+path-following mission; its mission-status change also stops CPF.
+
+For a complete example using the Farol2 simulator, see
+[three-Medusa simulation](simulation-example.md).
+
+## Configuration
+
+Vehicle settings live in
+[`farol2_bringup/config/<vehicle>/default/cpf.yaml`](../../farol2_bringup/config).
+This file is required. The supplied launch loads it first, followed by an
+optional `cpf.yaml` in the selected `config_to_use` folder when that differs from
+`default`. The selected profile overrides only the settings it supplies.
+The package's [`config/cpf.yaml`](../config/cpf.yaml) is a reference template and
+is never loaded by the launch file.
+
+To launch one CPF node separately from the other vehicle subsystems:
+
+```sh
+ros2 launch farol2_cpf farol2_cpf.launch.py \
+  vehicle_name:=myellow vehicle_id:=0 config_to_use:=default \
+  use_sim_time:=true fleet_name:=survey
 ```
 
-Start the world in one terminal:
+`vehicle_name` selects the vehicle configuration; `vehicle_name` plus `vehicle_id`
+forms the namespace. This example starts `/myellow0/cooperative/cpf` and uses
+`/cpf/survey/gamma`. Identity and clock are applied after the YAML files, so
+launch-provided `vehicle_id` and `use_sim_time` take precedence. Use
+`use_sim_time:=false` for a wall-clock deployment.
 
-```bash
-ros2 launch farol2_bringup start_simple_world.launch.py ros_domain_id:=41
+Normal vehicle bringup already launches CPF by default. Its corresponding
+arguments are `cpf:=true` and **`cpf_fleet:=survey`**. Pass `cpf:=false` to omit the
+node. The standalone package launcher calls the fleet argument `fleet_name`.
+For a vehicle without a CPF configuration, supply its `cpf.yaml` or launch
+bringup with `cpf:=false`.
+
+A complete configuration for three participants with IDs 0, 1 and 2 is:
+
+```yaml
+/**/cpf:
+  ros__parameters:
+    node_frequency: 10.0
+    adjacency_matrix: [0, 1, 1,
+                       1, 0, 1,
+                       1, 1, 0]
+    gains:
+      event_triggered:
+        k_epsilon: 0.01
+        c0: 0.001
+        c1: 0.01
+        alpha: 1.0
+    local_timeout: 1.0
+    peer_timeout: 3.0
+    max_broadcast_interval: 1.0
 ```
 
-Join it with `mred0`, `myellow1`, and `mblack2` in another terminal:
+`/**/cpf` matches the node named `cpf` under each vehicle namespace. The matrix is
+flattened row by row. All three Yellow vehicles can load this same file, with
+their launch IDs selecting different rows. IDs outside 0–2 require a larger
+matrix; there is no separate CPF identity or automatic ID-to-row mapping.
 
-```bash
-ros2 launch farol2_bringup start_three_medusas_cpf.launch.py ros_domain_id:=41
-```
+### Vehicle and node parameters
 
-Then load three parallel 100 m paths, spaced 10 m apart, and start PF and CPF:
+| Parameter | Meaning / default when omitted |
+| --- | --- |
+| `vehicle_id` | Nonnegative vehicle identity and topology row/column. Launch supplies it; executable default 0. |
+| `adjacency_matrix` | Row-major binary NxN matrix. Default fully connected 3x3 with zero diagonal. Runtime changes must preserve N. |
+| `node_frequency` | Control and event-check frequency in Hz, in (0, 1000]; default 10.0. |
+| `local_timeout` | Maximum local path-data age in ROS seconds; default 1.0. |
+| `peer_timeout` | Maximum peer-data age in ROS seconds; default 3.0. |
+| `max_broadcast_interval` | Maximum silence with fresh local data, in ROS seconds; default 1.0. |
+| `use_sim_time` | Use `/clock` for control, trigger and freshness timing; launch default false. |
 
-```bash
-ROS_DOMAIN_ID=41 ros2 run farol2_cpf three_medusas_demo
-```
+Timeouts and the maximum broadcast interval must be finite and positive.
+`peer_timeout` must exceed `max_broadcast_interval + 1/node_frequency` to allow a
+regular refresh plus one event-check period. These timing settings and identity
+are startup settings. Topology can change through its service or ROS parameter.
 
-The demo requires `use_sim_time=true` on all three path followers. It uses their
-navigation origin for UTM coordinates, selects a nominal speed of 0.7 m/s, and
-leaves the missions running. The simulator defaults place the vehicles at the
-same origin; they move onto their respective paths. For separated initial poses,
-edit each vehicle's `initial_state.position` in its simulation configuration.
+### Event-triggered gains
 
-Observe cooperation:
+Nested YAML keys become parameters named `gains.event_triggered.<gain>`.
 
-```bash
-ROS_DOMAIN_ID=41 ros2 topic echo /cpf/medusas/gamma
-ROS_DOMAIN_ID=41 ros2 topic echo /mred0/path_following/vc
-```
+| Gain | Meaning / default |
+| --- | --- |
+| `k_epsilon` | Maximum correction magnitude in gamma/s; default 0.01. |
+| `c0` | Steady prediction-error threshold in gamma units; default 0.001. |
+| `c1` | Initial extra prediction-error threshold in gamma units; default 0.01. |
+| `alpha` | Threshold decay rate in 1/s; default 1.0. |
 
-Stop a vehicle's PF with the following command; CPF also stops when PF exits:
+All four gains must be finite, nonnegative doubles; zero is accepted. They can
+change while CPF is running or stopped through the standard ROS2
+[parameter services](#runtime-gain-tuning). Accepted changes preserve gamma,
+neighbor data and broadcast history. They are applied without a ramp, and the
+threshold's decay clock is not restarted.
 
-```bash
-ROS_DOMAIN_ID=41 ros2 service call /mred0/path_following/Stop std_srvs/srv/Trigger '{}'
-```
+The example values must be interpreted using the mission's path scaling. For a
+100 m line parameterized from 0 to 1, a correction of 0.01 gamma/s corresponds to
+1 m/s before PF limits. See the [gain-selection procedure](cpf-theory.md#gain-selection)
+before applying those values to a different mission.
 
-Repeat for `myellow1` and `mblack2` to stop the full fleet. Stopping only CPF
-returns that vehicle to ordinary PF at its nominal speed:
+## Interfaces
 
-```bash
-ROS_DOMAIN_ID=41 ros2 service call /mred0/cooperative/Stop std_srvs/srv/Trigger '{}'
-```
+Names below are those exposed by the supplied launch. `<vehicle>` is the vehicle
+name plus ID, such as `myellow0`; `<fleet>` is the selected fleet name. When
+running the executable directly, its local names are the remapping sources in
+[the launch file](../launch/farol2_cpf.launch.py).
 
-## Launch and configuration
+### Subscribed topics
 
-Individual bringup launches CPF by default through `start_vehicle_sim.launch.py`,
-`start_vehicle_real.launch.py`, and `start_farol2.launch.py`. Pass `cpf:=false` to
-omit the node, or `cpf_fleet:=<name>` to select a different fleet (default
-`medusas`). Nodes start disabled; call each vehicle's
-`cooperative/Start` service to enable coordination. Start is idempotent and waits
-for fresh path data. CPF never starts PF itself. A non-PF `mission_status` stops
-CPF, so enable CPF again when beginning the next mission.
-
-The package launch accepts `vehicle_name`, `vehicle_id`, `config_to_use`,
-`use_sim_time`, and `fleet_name`. Parameters load in this order:
-
-1. Required `farol2_bringup/config/<vehicle>/default/cpf.yaml`.
-2. Optional selected profile's `cpf.yaml` (when `config_to_use` differs from `default`).
-3. Launch identity and clock (these take precedence).
-
-Package `config/cpf.yaml` is a reference template only and is never loaded.
-Launching CPF without the vehicle's default file produces an error showing the
-missing path. The three Medusa vehicle files contain the full configuration.
-
-`vehicle_id` is the single fleet identity and identifies a topology row/column.
-The default 3x3 matrix uses IDs 0, 1, 2. Larger IDs require a correspondingly
-larger matrix; there is no separate CPF ID. IDs must be unique within a fleet,
-including across different vehicle names. All participants need DDS discovery
-in the same ROS domain; separate `fleet_name` values isolate cooperative groups.
-
-| Parameter | Default | Meaning |
+| Topic | ROS message type | Meaning |
 | --- | --- | --- |
-| `node_frequency` | 10.0 | Controller and event-check frequency, Hz |
-| `adjacency_matrix` | Fully connected 3x3 | Row-major binary matrix, zero diagonal; A[i,j]=1 means i uses j |
-| `gains.event_triggered.k_epsilon` | 0.01 | Maximum magnitude of gamma speed correction |
-| `gains.event_triggered.c0` | 0.001 | Steady broadcast error threshold |
-| `gains.event_triggered.c1` | 0.01 | Initial extra threshold |
-| `gains.event_triggered.alpha` | 1.0 | Threshold decay rate |
-| `local_timeout` | 1.0 | Local path-data expiry, ROS seconds |
-| `peer_timeout` | 3.0 | Peer-data expiry, ROS seconds |
-| `max_broadcast_interval` | 1.0 | Maximum silence with fresh local data, ROS seconds |
+| `/<vehicle>/path_following/path_data` | `farol2_planning/msg/PathData` | Local `gamma` and nominal `vd`, supplied by planning. |
+| `/cpf/<fleet>/gamma` | `farol2_cpf/msg/CpfGamma` | Peer progress, nominal speed and participation state. |
+| `/<vehicle>/mission_status` | `std_msgs/msg/Int8` | Any value other than PF code `6` disables CPF. Code `6` alone does not enable it. |
 
-The peer timeout must exceed the maximum broadcast interval plus one timer
-period. Configure gains for path parameter units: for a 100 m line, a correction
-of 0.01 gamma/s corresponds to 1 m/s before PF saturation. These defaults are
-simulation starting values, not gains validated on hardware.
+Local path data and mission status use reliable, volatile QoS with depth 1.
+Fleet samples use reliable, volatile QoS with depth 10. A newly connected peer
+gets fresh samples on the next event or periodic refresh; old samples are not
+retained for late subscribers.
 
-## Mission workflow
+### Published topics
 
-1. Launch the simulator and vehicle stacks in the same ROS domain and CPF fleet.
-   For Isaac Sim, use `start_farol2.launch.py use_sim_time:=true` for each vehicle;
-   Isaac provides `/clock` and measurements. CPF nodes launch but remain disabled.
-2. Stop any previous PF mission before loading new paths: PF stop resets its path.
-3. Load corresponding paths for all vehicles, set nominal speeds, and initialize
-   gamma if needed. Typical services are `SpawnLinePath`, `SetConstVdVehicle`, and
-   `path_following/ResetVT`. CPF synchronizes gamma, so matching progress must have
-   the same meaning on the paths.
-4. Call each vehicle's `cooperative/Start` service to enable CPF. It waits for fresh
-   path data and produces zero correction until usable neighbor data arrives.
-5. Call each vehicle's `path_following/Start` service. PF starts progressing along
-   the path; CPF exchanges gamma and adjusts the local speed correction.
+| Topic | ROS message type | Meaning |
+| --- | --- | --- |
+| `/<vehicle>/path_following/vc` | `std_msgs/msg/Float32` | Local gamma-speed correction, published every control tick, including zero when disabled or without usable data. |
+| `/cpf/<fleet>/gamma` | `farol2_cpf/msg/CpfGamma` | This vehicle's event-triggered progress updates and inactive announcements. |
 
-Starting PF before CPF also works, but there is an interval of ordinary PF before
-coordination is enabled. CPF uses whichever configured neighbors currently have
-fresh data; it does not wait for all fleet members before operating.
+The correction uses reliable, volatile QoS with depth 1; fleet publication uses
+the same QoS as fleet subscription. Each
+[`CpfGamma`](../msg/CpfGamma.msg) describes one sender:
 
-`cooperative/Stop` leaves PF running at its nominal speed. `path_following/Stop`
-also stops CPF through mission status; enable CPF again for the next mission.
+| Field | Meaning |
+| --- | --- |
+| `header.stamp` | Publication time on the sender's node clock. |
+| `vehicle_id` | Sender identity and topology index. |
+| `gamma` | Last received local path parameter. |
+| `vd` | Nominal gamma speed, without the CPF correction. |
+| `active` | True for participation; false withdraws the sender from peer coordination. |
 
-## Interfaces and behavior
+For example, inspect the fleet and one vehicle's correction in separate terminals:
 
-- `/<vehicle>/path_following/path_data`: local `farol2_planning/msg/PathData`.
-- `/<vehicle>/path_following/vc`: `std_msgs/msg/Float32` correction.
-- `/cpf/<fleet>/gamma`: `farol2_cpf/msg/CpfGamma`, reliable and volatile.
-- `/<vehicle>/cooperative/{Start,Stop}`: `std_srvs/srv/Trigger`.
-- `/<vehicle>/cooperative/ChangeTopology`: `farol2_cpf/srv/ChangeTopology`.
+```sh
+ros2 topic echo /cpf/survey/gamma
+ros2 topic echo /myellow0/path_following/vc
+```
 
-Each sample contains `vehicle_id`, `gamma`, nominal `vd`, and an `active` flag.
-An inactive sample withdraws a stopped/stale participant immediately. Otherwise,
-expired peers are excluded, with zero correction when no usable peers remain.
-Prediction uses local receipt time, matching ROS1 behavior; sender stamps are
-diagnostic and network delay is not compensated. All control timing follows the
-node clock, including simulation pause; backward clock jumps reset predictors.
+### Services
 
-The control law retains the original neighbor-average error and tanh bound.
-Broadcasts occur on first local data, threshold crossings, speed changes, and
-the maximum interval. Speed changes use the last *broadcast* speed in the local
-prediction. These additions support late joiners and recovery from lost data.
+#### `Start`
 
-Change a topology at runtime with the service or the `adjacency_matrix` ROS
-parameter; both validate and update the same state. Network size cannot change.
-The four event-triggered gains are also writable at runtime, as described below.
-Other controller parameters are startup-only.
+`/<vehicle>/cooperative/Start` — `std_srvs/srv/Trigger`.
 
-```bash
-ROS_DOMAIN_ID=41 ros2 service call /mred0/cooperative/ChangeTopology \
+Enables coordination and waits for fresh local path data. Calling Start while
+already enabled succeeds without resetting state. Starting from disabled clears
+old samples and broadcast history. Success means CPF is enabled; it does not
+mean that PF is running or all neighbors are available.
+
+```sh
+ros2 service call /myellow0/cooperative/Start std_srvs/srv/Trigger '{}'
+```
+
+Call it on each participant, then start PF using its own service:
+
+```sh
+ros2 service call /myellow0/path_following/Start std_srvs/srv/Trigger '{}'
+```
+
+#### `Stop`
+
+`/<vehicle>/cooperative/Stop` — `std_srvs/srv/Trigger`.
+
+Disables coordination, resets samples and broadcast history, announces inactive
+state and publishes zero correction. Repeated Stop calls succeed. This does not
+stop PF or discard its path. Both Start and Stop return `success` and `message`.
+
+```sh
+ros2 service call /myellow0/cooperative/Stop std_srvs/srv/Trigger '{}'
+```
+
+#### `ChangeTopology`
+
+`/<vehicle>/cooperative/ChangeTopology` —
+[`farol2_cpf/srv/ChangeTopology`](../srv/ChangeTopology.srv).
+
+The request's `adjacency_matrix` replaces the complete row-major matrix. The
+response returns `success` and `message`. Invalid matrices and changes in network
+size are rejected. A valid change preserves stored samples, so newly selected
+neighbors can be used if their cached data is still fresh.
+
+```sh
+ros2 service call /myellow0/cooperative/ChangeTopology \
   farol2_cpf/srv/ChangeTopology \
   '{adjacency_matrix: [0, 1, 0, 1, 0, 1, 0, 1, 0]}'
 ```
 
-Stop publishes a zero correction. PF also expires missing CPF corrections after
-its `vc_timeout` (default 1.0 ROS seconds), rejects nonfinite corrections, and
-clears the correction when PF stops. This handles CPF process failure too.
+This updates only the addressed node. Update other participants as needed for a
+fleet-wide topology change. Setting the `adjacency_matrix` ROS parameter uses
+the same validation and updates the same controller state.
 
-## Tuning gains during a mission
+#### Runtime gain tuning
 
-`gains.event_triggered.k_epsilon`, `c0`, `c1`, and `alpha` can change while CPF is
-running or stopped. Each value must be a finite, nonnegative double; zero is
-allowed. For example, change the synchronization gain of `myellow0`:
+The node's standard ROS2 parameter services change the four gains. For a single
+gain, use:
 
-```bash
+```sh
 ros2 param set /myellow0/cooperative/cpf gains.event_triggered.k_epsilon 0.02
 ros2 param get /myellow0/cooperative/cpf gains.event_triggered.k_epsilon
 ```
 
-Use the simulator's ROS domain for these commands, just as for other ROS CLI
-operations. To update several gains together, use the node's standard atomic
-parameter service. Parameter type `3` means a double:
+To accept or reject a group of changes together, call
+`/<vehicle>/cooperative/cpf/set_parameters_atomically` —
+`rcl_interfaces/srv/SetParametersAtomically`. Parameter type `3` is a double:
 
-```bash
+```sh
 ros2 service call /myellow0/cooperative/cpf/set_parameters_atomically \
   rcl_interfaces/srv/SetParametersAtomically \
   '{parameters: [
@@ -185,32 +328,9 @@ ros2 service call /myellow0/cooperative/cpf/set_parameters_atomically \
   ]}'
 ```
 
-The whole atomic request is accepted or rejected before any controller changes,
+The response's `result.successful` and `result.reason` report acceptance or
+rejection. The entire atomic request is validated before controller changes,
 including requests combining gains and topology. Accepted changes affect the
-next control tick without restarting PF/CPF, clearing vehicle samples, or
-resetting gamma, topology, or broadcast history. Threshold decay retains its
-original first-broadcast time. Changing `k_epsilon` changes the correction bound
-immediately; gain changes are not ramped.
-
-Updates apply only to the addressed node. Repeat on other participants to tune
-the fleet. YAML files supply startup values and are not rewritten; persist the
-desired values in the vehicle/profile YAML for the next launch.
-
-## Verification
-
-```bash
-colcon test --packages-select farol2_cpf farol2_path_following --ctest-args \
-  -R 'test_cpf_control|test_test_cpf_launch.py|test_test_start_modes_launch.py'
-colcon test-result --verbose
-```
-
-The algorithm tests cover the original control law, directed topologies,
-prediction, event triggering, expiry, invalid data, live gain updates without
-state resets, and three-vehicle convergence.
-The DDS launch test exercises three identities, late joining, simulated-time
-coordination, live single/atomic parameter updates, rejected mixed updates,
-topology changes, stop/restart, local-data loss, and clock rewind.
-The path-following launch test verifies correction application and expiry.
-
-The controller is based on the original Farol implementation by Marcelo
-Jacinto, Joao Quintas, Joao Cruz, and Hung Tuan (2021).
+next control tick. Runtime tuning applies only to the addressed node and does
+not write configuration files; save desired values to the vehicle/profile YAML
+for the next launch. Run all ROS CLI commands in the vehicle's ROS domain.
