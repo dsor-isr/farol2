@@ -36,6 +36,7 @@ def generate_test_description():
                  ('state', 'nav_state'), ('surge', 'velocity_ref'), ('yaw', 'attitude_ref')]),
         Node(package='farol2_inner_loop', executable='inner_loop_node', name='inner_loop',
              namespace='pf_depth', parameters=[str(configs / 'inner_loop.yaml'), {
+                 'startup_modes.velocity': 'velocity_water_3d',
                  'startup_modes.vertical': 'depth', 'depth.kp': 2., 'depth.ki': 0.,
                  'depth.kd': 0., 'depth.use_ref_lpf': False,
              }]),
@@ -153,3 +154,15 @@ class TestPathStartModes(unittest.TestCase):
         self.assertTrue(statuses[-1].active[2])
         self.assertAlmostEqual(forces[-1].data, 4.)
         self.assertTrue(references)
+
+        # CPF correction affects surge, then expires if its publisher disappears.
+        correction = node.create_publisher(Float32, 'vc', 1)
+        pump(.2)  # Discover the new publisher.
+        correction.publish(Float32(data=.2))
+        pump(.2)
+        self.assertAlmostEqual(references[-1].x, .5, places=5)
+        pump(1.1)
+        self.assertAlmostEqual(references[-1].x, .3, places=5)
+        correction.publish(Float32(data=float('nan')))
+        pump(.2)
+        self.assertAlmostEqual(references[-1].x, .3, places=5)

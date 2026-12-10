@@ -39,5 +39,10 @@ examples, supported checks and remaining limitations.
 
 ## Real hardware
 
+For the three-Medusa cooperative simulation, see the
+[CPF example](../../farol2_cpf/docs/README.md). Vehicle bringup launches CPF by
+default, with `cpf_fleet:=medusas`. Pass `cpf:=false` to omit the node. Coordination
+waits for the CPF Start service.
+
 `start_vehicle_real.launch.py` starts the real stack with `use_sim_time=false`.
 It does not require a world or simulation clock.

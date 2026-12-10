@@ -53,6 +53,8 @@ def _launch(context, *args, **kwargs):
       'vehicle_id': vehicle_id,
       'config_to_use': config_to_use,
       'use_sim_time': 'false',
+      'cpf': LaunchConfiguration('cpf'),
+      'cpf_fleet': LaunchConfiguration('cpf_fleet'),
     }.items()
   )
 
@@ -89,6 +91,9 @@ def generate_launch_description():
     vehicle_name_arg,
     vehicle_id_arg,
     config_to_use_arg,
+    DeclareLaunchArgument('cpf', default_value='true',
+      description='Launch cooperative path following (initially stopped).'),
+    DeclareLaunchArgument('cpf_fleet', default_value='medusas'),
     OpaqueFunction(function=_launch),
   ])
 

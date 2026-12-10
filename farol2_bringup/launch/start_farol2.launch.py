@@ -4,6 +4,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.substitutions import FindPackageShare
+from launch.conditions import IfCondition
 
 def generate_launch_description():
     # Arguments for vehicle identity and config
@@ -21,6 +22,10 @@ def generate_launch_description():
     use_sim_time_arg = DeclareLaunchArgument(
         'use_sim_time', default_value='false', description='Use simulation time for Farol stack.'
     )
+    cpf_arg = DeclareLaunchArgument('cpf', default_value='true',
+        description='Launch the cooperative path-following node (initially stopped).')
+    cpf_fleet_arg = DeclareLaunchArgument('cpf_fleet', default_value='medusas',
+        description='Fleet sharing CPF gamma over DDS.')
 
     #########################
     ## PROCESS LAUNCHES    ##
@@ -126,12 +131,27 @@ def generate_launch_description():
         }.items()
     )
 
+    cpf = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare('farol2_cpf'), 'launch', 'farol2_cpf.launch.py'])),
+        condition=IfCondition(LaunchConfiguration('cpf')),
+        launch_arguments={
+            'vehicle_name': LaunchConfiguration('vehicle_name'),
+            'vehicle_id': LaunchConfiguration('vehicle_id'),
+            'config_to_use': LaunchConfiguration('config_to_use'),
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+            'fleet_name': LaunchConfiguration('cpf_fleet'),
+        }.items(),
+    )
+
     return LaunchDescription([
         # args
         vehicle_name_arg,
         vehicle_id_arg,
         config_to_use_arg,
         use_sim_time_arg,
+        cpf_arg,
+        cpf_fleet_arg,
         # launches (one per package)
         tf_static,
         nav,
@@ -140,4 +160,5 @@ def generate_launch_description():
         waypoint,
         path_following,
         planning,
+        cpf,
     ])

@@ -1,0 +1,19 @@
+# Reference template only. Copy settings into the vehicle's bringup cpf.yaml;
+# this package file is never loaded by farol2_cpf.launch.py.
+/**/cpf:
+  ros__parameters:
+    node_frequency: 10.0
+    # Row-major: A[i,j]=1 means vehicle i uses information from vehicle j.
+    adjacency_matrix: [0, 1, 1,
+                       1, 0, 1,
+                       1, 1, 0]
+    gains:
+      event_triggered:
+        # Gamma is a path parameter; these are not metre-based gains.
+        k_epsilon: 0.01
+        c0: 0.001
+        c1: 0.01
+        alpha: 1.0
+    local_timeout: 1.0
+    peer_timeout: 3.0
+    max_broadcast_interval: 1.0

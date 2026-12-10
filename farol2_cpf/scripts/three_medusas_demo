@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Load parallel 100 m paths and start CPF/PF on the three simulated Medusas."""
+import math
+import time
+
+from farol2_interfaces.msg import NavigationState
+
+from farol2_path_following.srv import ResetVT
+
+from farol2_planning.srv import ResetPath, SetConstSpeed, SpawnLine
+
+from rcl_interfaces.srv import GetParameters
+
+import rclpy
+
+from std_srvs.srv import Trigger
+
+
+VEHICLES = ('mred0', 'myellow1', 'mblack2')
+
+
+def main():
+    """Check simulation mode, load parallel paths, and enable CPF and PF."""
+    rclpy.init()
+    node = rclpy.create_node('three_medusas_cpf_demo')
+    states = {}
+    clients = {}
+    started = False
+
+    def call(vehicle, service_type, suffix, request):
+        key = (vehicle, suffix)
+        if key not in clients:
+            clients[key] = node.create_client(service_type, f'/{vehicle}/{suffix}')
+        client = clients[key]
+        if not client.wait_for_service(timeout_sec=15.):
+            raise RuntimeError(f'/{vehicle}/{suffix} is unavailable')
+        future = client.call_async(request)
+        rclpy.spin_until_future_complete(node, future, timeout_sec=5.)
+        if not future.done() or future.exception():
+            raise RuntimeError(f'/{vehicle}/{suffix} did not complete successfully')
+        response = future.result()
+        if hasattr(response, 'success') and not response.success:
+            raise RuntimeError(f'/{vehicle}/{suffix} rejected the request')
+        return response
+
+    try:
+        for vehicle in VEHICLES:
+            # This example operates on simulation only. Check before changing any mission.
+            response = call(vehicle, GetParameters, 'path_following/get_parameters',
+                            GetParameters.Request(names=['use_sim_time']))
+            if not response.values or not response.values[0].bool_value:
+                raise RuntimeError(f'{vehicle}: this demo requires use_sim_time=true')
+            node.create_subscription(
+                NavigationState, f'/{vehicle}/nav/filter/state',
+                lambda message, vehicle=vehicle: states.update({vehicle: message}), 1)
+        deadline = time.monotonic() + 20.
+        while len(states) != 3 and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=.1)
+        if len(states) != 3:
+            raise RuntimeError('Waiting for navigation from all three Medusas timed out')
+        north = states[VEHICLES[0]].utm_position.northing
+        east = states[VEHICLES[0]].utm_position.easting
+        if not all(math.isfinite(value) for value in (north, east)):
+            raise RuntimeError('Navigation origin must be finite')
+
+        # Stop any previous example before replacing its paths.
+        for vehicle in VEHICLES:
+            call(vehicle, Trigger, 'cooperative/Stop', Trigger.Request())
+            call(vehicle, Trigger, 'path_following/Stop', Trigger.Request())
+        # PF stops through mission_status; allow its asynchronous path reset to complete.
+        until = time.monotonic() + .5
+        while time.monotonic() < until:
+            rclpy.spin_once(node, timeout_sec=.05)
+        for i, vehicle in enumerate(VEHICLES):
+            lane = east + (i - 1) * 10.
+            call(vehicle, ResetPath, 'ResetPath', ResetPath.Request(reset_path=True))
+            call(vehicle, SpawnLine, 'SpawnLinePath', SpawnLine.Request(
+                start_point=[north, lane, 0.], end_point=[north + 100., lane, 0.],
+                ref_point=[0., 0., 0.]))
+            call(vehicle, SetConstSpeed, 'SetConstVdVehicle',
+                 SetConstSpeed.Request(speed=.7, default_speed=.7))
+            call(vehicle, ResetVT, 'path_following/ResetVT', ResetVT.Request(value=0.))
+        started = True
+        for vehicle in VEHICLES:
+            call(vehicle, Trigger, 'cooperative/Start', Trigger.Request())
+        for vehicle in VEHICLES:
+            call(vehicle, Trigger, 'path_following/Start', Trigger.Request())
+        node.get_logger().info(
+            'Three Medusas following parallel 100 m paths, spaced 10 m apart. '
+            'Gamma exchange: /cpf/medusas/gamma. Stop using each path_following/Stop service.')
+        return 0
+    except (RuntimeError, KeyboardInterrupt) as error:
+        node.get_logger().error(str(error))
+        if started:
+            for vehicle in VEHICLES:
+                for suffix in ('cooperative/Stop', 'path_following/Stop'):
+                    try:
+                        call(vehicle, Trigger, suffix, Trigger.Request())
+                    except RuntimeError:
+                        pass
+        return 1
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

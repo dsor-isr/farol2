@@ -2,6 +2,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 #include <math.h>
 #include <stdlib.h>
 #include <string>
@@ -126,6 +127,8 @@ class PathFollowingNode : public rclcpp::Node {
      */
     VehicleState vehicle_state_;
     PathState path_state_;
+    double vc_timeout_{1.0};
+    std::optional<rclcpp::Time> vc_received_;
 
     /**
      * @brief Auxiliary variables to check whether we have received the first information

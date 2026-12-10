@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <stdexcept>
 
 #include <farol2_utils/angles.hpp> /* Contains auxiliary functions for angle wrap */
 
@@ -10,6 +12,11 @@ PathFollowingNode::PathFollowingNode() : Node("path_following",
                                               rclcpp::NodeOptions()
                                                 .automatically_declare_parameters_from_overrides(true)) {
   clock_ = this->get_clock();
+  if (!has_parameter("vc_timeout")) {declare_parameter<double>("vc_timeout", 1.0);}
+  vc_timeout_ = get_parameter("vc_timeout").as_double();
+  if (!std::isfinite(vc_timeout_) || vc_timeout_ <= 0.0) {
+    throw std::invalid_argument("vc_timeout must be finite and positive");
+  }
   this->initialiseSubscribers();
   this->initialisePublishers();
   /* NOTE: initialiseServices is implemented inside PathFollowingServices.cpp */
@@ -343,9 +350,13 @@ void PathFollowingNode::initialisePublishers() {
  * for the virtual target gamma
  */
 void PathFollowingNode::vcCallback(const std_msgs::msg::Float32 &msg) {
-
-  /* Update the desired synchronization correction term */
+  if (!std::isfinite(msg.data)) {
+    this->path_state_.vc = 0.0;
+    vc_received_.reset();
+    return;
+  }
   this->path_state_.vc = msg.data;
+  vc_received_ = now();
 }
 
 /**
@@ -451,6 +462,14 @@ void PathFollowingNode::timerIterCallback() {
   if (!this->has_received_path_state || !this->has_received_vehicle_state)
     return;
 
+  // CPF may stop or crash without another callback; never retain its correction indefinitely.
+  if (!vc_received_ || now() < *vc_received_ ||
+    (now() - *vc_received_).seconds() > vc_timeout_)
+  {
+    this->path_state_.vc = 0.0;
+    vc_received_.reset();
+  }
+
   /* Update the values inside the PathFollowing controller */
   this->pf_algorithm_->UpdateVehicleState(this->vehicle_state_);
   this->pf_algorithm_->UpdatePathState(this->path_state_);
@@ -514,6 +533,8 @@ void PathFollowingNode::stopAlgorithm() {
   /* Reset the flags used in the first iteration */
   this->has_received_vehicle_state = false;
   this->has_received_path_state = false;
+  this->path_state_.vc = 0.0;
+  vc_received_.reset();
 
   /* Call the service to reset the path */
   std::shared_ptr<farol2_planning::srv::ResetPath::Request> req = std::make_shared<farol2_planning::srv::ResetPath::Request>();
