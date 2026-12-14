@@ -16,7 +16,6 @@ This node deals with the rationale previously explained in the *paths* documenta
 | Publishers | msgs type | Purpose |
 | ----------- | -------------- | --------- |
 | "/#vehicle#/path_following/path_data" | [paths/PathData](PathData.md) | Message with the path data on a certain point (curvature, tangent, velocity, etc.) |
-| "/#vehicle#/path_following/virtual_state" | farol\_msgs/StateConsole | Vehicle state message                                                              |
 
 ## Services
 | Services                      | msgs type                                 | Purpose                                                                  |

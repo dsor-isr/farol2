@@ -55,10 +55,6 @@ void PathNode::initializePublishers() {
   this->path_pub_ = create_publisher<farol2_planning::msg::PathData>(
                       TOPIC_PUB_PATH_DATA,
 											rclcpp::QoS(1));
-
-  this->virtual_target_pub_ = create_publisher<farol2_interfaces::msg::StateConsole>(
-                      TOPIC_PUB_VIRTUAL_TARGET_STATE,
-											rclcpp::QoS(1));
 }
 
 /**
@@ -90,9 +86,8 @@ void PathNode::timerCallback() {
     this->gamma_ = this->path_->getClosestGamma(this->vehicle_pos_);
   }
 
-  /* Construct the message to send with the path information and with the virtual target current state */
+  /* Construct the message to send with the path information */
   farol2_planning::msg::PathData msg; 
-  farol2_interfaces::msg::StateConsole vt_state_msg;
 
   if(!this->path_->isEmpty() && this->gamma_.has_value()) {
 
@@ -144,17 +139,6 @@ void PathNode::timerCallback() {
 
       /* Publish the message with path info */
       this->path_pub_->publish(msg);
-
-      /* Create a message with the state of the virtual target and 
-       * publish it (to be seen as a virtual vehicle)
-       */
-      vt_state_msg.y = pd.value()[0];
-      vt_state_msg.x = pd.value()[1];
-      vt_state_msg.z = pd.value()[2];
-      vt_state_msg.yaw = tangent.value() * 180.0 / M_PI; 
-
-      /* Publish the message with the state of the virtual target */
-      this->virtual_target_pub_->publish(vt_state_msg);
     }
   }
 }

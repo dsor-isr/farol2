@@ -16,7 +16,6 @@
 /* Include the message for publishing the path information */
 #include "farol2_planning/msg/path_data.hpp"
 #include "farol2_interfaces/msg/navigation_state.hpp"
-#include "farol2_interfaces/msg/state_console.hpp"
 
 /* Farol gimicks library for reading configuration paramters */
 // #include <farol_gimmicks_library/FarolGimmicks.h>
@@ -47,7 +46,6 @@
 static constexpr char TOPIC_SUB_GAMMA[] = "gamma";
 static constexpr char TOPIC_SUB_VEHICLE_STATE[] = "vehicle_state";
 static constexpr char TOPIC_PUB_PATH_DATA[] = "path_data";
-static constexpr char TOPIC_PUB_VIRTUAL_TARGET_STATE[] = "virtual_target_state";
 static constexpr char SERVICE_RESET_PATH[] = "reset_path";
 static constexpr char SERVICE_SET_MODE[] = "set_mode";
 static constexpr char SERVICE_ARC2D_PATH[] = "arc2d_path";
@@ -112,7 +110,6 @@ class PathNode : public rclcpp::Node {
      * @brief ROS Publishers
      */
     rclcpp::Publisher<farol2_planning::msg::PathData>::SharedPtr path_pub_;
-    rclcpp::Publisher<farol2_interfaces::msg::StateConsole>::SharedPtr virtual_target_pub_;
 
     /** 
      * @brief ROS Services 
