@@ -1,7 +1,7 @@
 # SI units; positive resistance coefficients; initial angles/rates in radians.
 # Planar surge/sway/yaw; inactive roll/pitch inertias are placeholders.
 # Sway damping remains unestimated. Preserve the identified 4 m rudder arm.
-# Rudder Xacro offset is 4.5 m; reconciling geometry is a later task.
+# Rudder position matches the description's 4 m aft mounting offset.
 # Two physical thrusters receive [port RPM, starboard RPM] from the open-loop controller.
 /**:
   vehicle_sim:
