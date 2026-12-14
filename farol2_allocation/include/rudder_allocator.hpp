@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <string>
 
 #include <Eigen/Dense>
 
@@ -15,6 +16,11 @@ struct RudderAllocationResult {
 
 class RudderAllocator {
   public:
+    enum class Method { FIXED_GAIN, FLOW_MODEL };
+
+    static Method parseMethod(const std::string & name);
+    void validateMethod(Method method) const;
+
     /**
      * @brief Create an allocator using the rudder limits and hydrodynamic model.
      */
@@ -25,14 +31,16 @@ class RudderAllocator {
       double k_s,
       double k_l,
       double k_d0,
-      double k_d1);
+      double k_d1,
+      double min_flow_speed = 0.05);
 
     /**
      * @brief Compute the rudder angle and its surge drag for a requested yaw torque.
      */
     RudderAllocationResult compute(
       const farol2_interfaces::msg::NavigationState & nav_state,
-      double tau_r) const;
+      double tau_r,
+      Method method = Method::FIXED_GAIN) const;
 
   private:
     /**
@@ -47,4 +55,5 @@ class RudderAllocator {
     double k_l_{0.0};  ///< Rudder lift coefficient.
     double k_d0_{0.0};  ///< Constant rudder drag coefficient.
     double k_d1_{0.0};  ///< Quadratic rudder drag coefficient.
+    double min_flow_speed_{0.05};  ///< Flow-model cutoff in m/s.
 };

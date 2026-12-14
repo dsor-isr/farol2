@@ -120,6 +120,7 @@ class AllocationNode : public rclcpp::Node {
     bool open_loop_{false};  ///< Inner loop publishes RPM directly in open-loop mode.
     std::optional<rclcpp::Time> inner_loop_status_stamp_;
     rclcpp::Subscription<farol2_inner_loop::msg::InnerLoopStatus>::SharedPtr inner_loop_status_sub_;
+    rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr rudder_method_callback_;
     int mission_status_{0};  ///< Latest mission activation status.
 
     std::string base_frame_;  ///< Body frame used for thruster geometry.

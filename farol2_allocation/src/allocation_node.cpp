@@ -6,6 +6,8 @@
 
 #include <farol2_utils/angles.hpp>
 #include <farol2_utils/parameter_utils.hpp>
+#include <rcl_interfaces/msg/parameter_descriptor.hpp>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
 
 using namespace std::chrono_literals;
 
@@ -110,6 +112,13 @@ void AllocationNode::loadParams() {
 		K_D0_ = declare_parameter<double>("allocation.model.K_D0");
 		K_D1_ = declare_parameter<double>("allocation.model.K_D1");
 
+		rcl_interfaces::msg::ParameterDescriptor flow_descriptor;
+		flow_descriptor.read_only = true;
+		const auto min_flow_speed = declare_parameter<double>(
+			"allocation.rudder.min_flow_speed", 0.05, flow_descriptor);
+		const auto rudder_method = declare_parameter<std::string>(
+			"allocation.rudder.method", "fixed_gain");
+
 		rudder_allocator_ = std::make_unique<RudderAllocator>(
 			rudder_angle_min_,
 			rudder_angle_max_,
@@ -117,7 +126,25 @@ void AllocationNode::loadParams() {
 			K_s_,
 			K_L_,
 			K_D0_,
-			K_D1_);
+			K_D1_, min_flow_speed);
+		rudder_allocator_->validateMethod(RudderAllocator::parseMethod(rudder_method));
+		rudder_method_callback_ = add_on_set_parameters_callback(
+			[this](const std::vector<rclcpp::Parameter> & parameters) {
+				rcl_interfaces::msg::SetParametersResult result;
+				result.successful = true;
+				try {
+					for (const auto & parameter : parameters) {
+						if (parameter.get_name() == "allocation.rudder.method") {
+							rudder_allocator_->validateMethod(
+								RudderAllocator::parseMethod(parameter.as_string()));
+						}
+					}
+				} catch (const std::exception & error) {
+					result.successful = false;
+					result.reason = error.what();
+				}
+				return result;
+			});
 
 	}
 }
@@ -306,7 +333,9 @@ void AllocationNode::processBodyWrenchRequest(const geometry_msgs::msg::WrenchSt
 					msg.wrench.torque.x, msg.wrench.torque.y, msg.wrench.torque.z;
 
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
-		const auto rudder_result = rudder_allocator_->compute(nav_state_, tau_[5]);
+		const auto method = RudderAllocator::parseMethod(
+			get_parameter("allocation.rudder.method").as_string());
+		const auto rudder_result = rudder_allocator_->compute(nav_state_, tau_[5], method);
 		rudder_angle_ = rudder_result.rudder_angle_rad;
 		rudder_x_body_drag_ = rudder_result.rudder_x_body_drag;
 		// The rudder handles yaw, leaving only surge for the fixed thrusters.

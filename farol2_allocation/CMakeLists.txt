@@ -8,6 +8,7 @@ endif()
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rcl_interfaces REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(farol2_interfaces REQUIRED)
 find_package(farol2_inner_loop REQUIRED)
@@ -55,6 +56,7 @@ ament_target_dependencies(
 ament_target_dependencies(
   allocation_node
   rclcpp
+  rcl_interfaces
   std_msgs
   geometry_msgs
   farol2_interfaces
@@ -97,9 +99,11 @@ install(TARGETS
 install(DIRECTORY include/
   DESTINATION include/${PROJECT_NAME})
 
-install(DIRECTORY launch
+install(DIRECTORY launch config docs
   DESTINATION share/${PROJECT_NAME}
 )
+
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
 
 ament_export_include_directories(include/${PROJECT_NAME})
 ament_export_dependencies(
@@ -112,7 +116,15 @@ ament_export_dependencies(
 )
 
 if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_rudder_allocator test/test_rudder_allocator.cpp)
+  target_include_directories(test_rudder_allocator PRIVATE include)
+  target_link_libraries(test_rudder_allocator rudder_allocator)
+  ament_target_dependencies(test_rudder_allocator farol2_interfaces farol2_utils)
   find_package(launch_testing_ament_cmake REQUIRED)
+  add_launch_test(test/test_rudder_method_launch.py TIMEOUT 60
+    ARGS "node_executable:=$<TARGET_FILE:allocation_node>"
+      "config_template:=${CMAKE_CURRENT_SOURCE_DIR}/config/allocation.yaml")
   add_launch_test(test/test_rpm_ownership_launch.py TIMEOUT 60
     ARGS "node_executable:=$<TARGET_FILE:allocation_node>")
   find_package(ament_lint_auto REQUIRED)
