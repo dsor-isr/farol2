@@ -100,6 +100,13 @@ colcon_cd
 colcon build --symlink-install
 ```
 
+## Running a system
+
+See the [system bringup guide](docs/system-bringup.md) for simulation, external
+simulators, real-vehicle integration, and recording. The
+[bringup package README](farol2_bringup/README.md) explains stack composition and
+configuration.
+
 <!-- ### Citation
 If you use Farol 2 in a scientific publication, please cite:
 ```
