@@ -1,19 +1,32 @@
-# Reference template only. Copy settings into the vehicle's bringup cpf.yaml;
-# this package file is never loaded by farol2_cpf.launch.py.
+# Reference template: copy settings to farol2_bringup/config/<vehicle>/default/cpf.yaml.
+# This package file is not loaded automatically. Values illustrate IDs 0, 1, 2;
+# choose gains and timeouts for the mission's path scaling and communication.
 /**/cpf:
   ros__parameters:
+    # Supplied by bringup after YAML. The ID selects a matrix row/column;
+    # use a unique nonnegative ID smaller than the matrix dimension.
+    # vehicle_id: 0
+    # use_sim_time: false  # Use /clock when true; all CPF timing uses ROS time.
+
+    # Control/event checks [Hz], finite and in (0, 1000]. Startup only.
     node_frequency: 10.0
-    # Row-major: A[i,j]=1 means vehicle i uses information from vehicle j.
+    # Binary N x N matrix, N >= 2, flattened row-major, with zero diagonal.
+    # A[i,j]=1 means vehicle i uses j. Directed links are allowed.
+    # Can change live, but N must remain the same.
     adjacency_matrix: [0, 1, 1,
                        1, 0, 1,
                        1, 1, 0]
     gains:
       event_triggered:
+        # All gains are finite, nonnegative doubles and can change live.
         # Gamma is a path parameter; these are not metre-based gains.
-        k_epsilon: 0.01
-        c0: 0.001
-        c1: 0.01
-        alpha: 1.0
-    local_timeout: 1.0
-    peer_timeout: 3.0
-    max_broadcast_interval: 1.0
+        # Threshold = c0 + c1*exp(-alpha*t), t since the first progress broadcast.
+        k_epsilon: 0.01  # Maximum correction magnitude [gamma/s]; zero disables correction.
+        c0: 0.001       # Long-term prediction-error threshold [gamma].
+        c1: 0.01        # Extra initial threshold [gamma].
+        alpha: 1.0      # Decay rate of the extra initial threshold [1/s].
+    # Startup-only durations [ROS seconds], finite and positive.
+    local_timeout: 1.0           # Maximum age of local PathData.
+    peer_timeout: 3.0            # Maximum age of a neighbor's progress sample.
+    max_broadcast_interval: 1.0  # Refresh interval while local path data stays fresh.
+    # Require peer_timeout > max_broadcast_interval + 1/node_frequency.

@@ -1,43 +1,20 @@
 # Three-Medusa cooperative simulation
 
 This example uses Farol2's [vehicle simulator](../../farol2_sim/docs/README.md)
-and launches `mred0`, `myellow1` and `mblack2`. It loads corresponding parallel
+with `mred0`, `myellow1` and `mblack2`. It loads corresponding parallel
 paths and starts each vehicle's PF and CPF controllers. For package behavior,
-configuration and interfaces, see the [CPF README](README.md).
+configuration and interfaces, see the [CPF README](../README.md).
 
-## Build and environment
+## Prepare the system
 
-From the colcon workspace root:
-
-```sh
-colcon build --symlink-install --packages-up-to farol2_cpf farol2_bringup farol2_path_following
-source install/setup.bash
-```
-
-Source that workspace in every terminal below. The example uses ROS domain 41;
-the world, vehicles and ROS CLI must use the same domain.
-
-## Start the world and vehicles
-
-Start the world in one terminal:
-
-```sh
-ros2 launch farol2_bringup start_simple_world.launch.py ros_domain_id:=41
-```
-
-After the world starts, join it from another terminal:
-
-```sh
-ros2 launch farol2_bringup start_three_medusas_cpf.launch.py ros_domain_id:=41
-```
-
-The fleet launcher starts all three vehicle stacks with explicit IDs 0, 1 and 2,
-simulation time and fleet name `medusas`. The CPF nodes are present but their
-coordination is disabled. The world provides the shared `/clock`.
+Build and source the workspace, then start the shared world and three-Medusa
+fleet as described in the [system guide](../../docs/system-bringup.md#three-medusa-fleet).
+Use ROS domain 41 and the default fleet name `medusas`. The vehicle stacks should
+be running with simulation time and CPF present but coordination disabled.
 
 ## Load and start the mission
 
-From a third terminal:
+From another terminal with the workspace sourced:
 
 ```sh
 ROS_DOMAIN_ID=41 ros2 run farol2_cpf three_medusas_demo
@@ -84,9 +61,9 @@ ROS_DOMAIN_ID=41 ros2 service call /mred0/cooperative/Stop std_srvs/srv/Trigger 
 
 ## Other vehicle sets and simulators
 
-The fleet launcher and demo script above use the fixed names `mred0`, `myellow1`
-and `mblack2`. For three Yellow vehicles in Isaac Sim, launch the ordinary Farol2
-stack for each `vehicle_name:=myellow` with IDs 0, 1 and 2, using
-`start_farol2.launch.py use_sim_time:=true`. Isaac supplies the clock and
-measurements. Load the mission through the planning/PF interfaces and follow the
-[cooperative mission workflow](README.md#starting-a-cooperative-mission).
+The fleet launcher and demo script use the fixed names `mred0`, `myellow1`, and
+`mblack2`. For other fleets, use the [external-simulator or vehicle-stack workflow](../../docs/system-bringup.md)
+with CPF enabled and matching fleet names. For example, three Yellow vehicles
+can use IDs 0, 1, and 2 with corresponding paths. Load the mission through the
+planning/PF interfaces and follow the
+[cooperative mission workflow](operation.md#starting-a-cooperative-mission).

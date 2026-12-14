@@ -34,7 +34,7 @@ install(TARGETS cpf_control EXPORT export_cpf_control
 install(TARGETS cpf_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY launch config docs DESTINATION share/${PROJECT_NAME})
-install(FILES LICENSE DESTINATION share/${PROJECT_NAME})
+install(FILES LICENSE README.md DESTINATION share/${PROJECT_NAME})
 install(PROGRAMS scripts/three_medusas_demo DESTINATION lib/${PROJECT_NAME})
 ament_export_targets(export_cpf_control HAS_LIBRARY_TARGET)
 

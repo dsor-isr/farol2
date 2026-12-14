@@ -3,7 +3,7 @@
 This page describes the cooperative path-following controller used by
 `farol2_cpf`: its coordination variable, neighbor prediction, synchronization
 law and event-triggered communication. For configuration, mission workflow and
-ROS interfaces, see the [package README](README.md).
+ROS interfaces, see the [package README](../README.md).
 
 ## Path parameter and scope
 
@@ -145,5 +145,5 @@ the PF controller's limits when selecting the correction bound.
 Live tuning preserves prediction samples and broadcast history. In particular,
 changing `c1` or `alpha` uses elapsed time from the original first broadcast,
 rather than starting a new transient. Accepted gains take effect on the next
-tick without a ramp. See [runtime gain tuning](README.md#runtime-gain-tuning)
+tick without a ramp. See [runtime gain tuning](operation.md#runtime-tuning)
 for the parameter commands and atomic-update behavior.

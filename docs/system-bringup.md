@@ -38,10 +38,19 @@ Both launchers default to the shared
 file, pass the same absolute `world_config` path to the world and its vehicles.
 It supplies environmental settings as well as clock configuration.
 
-For a complete three-vehicle cooperative mission, follow the
-[Medusa CPF example](../farol2_cpf/docs/simulation-example.md). Its fleet launcher
-joins an existing world with `mred0`, `myellow1`, and `mblack2`; it does not start
-the world or enable coordination by itself.
+### Three-Medusa fleet
+
+Start the shared world clock above, then use the fleet launcher instead of the
+single-vehicle command:
+
+```sh
+ros2 launch farol2_bringup start_three_medusas_cpf.launch.py ros_domain_id:=41
+```
+
+This joins the existing world with `mred0`, `myellow1`, and `mblack2`, simulation
+time, and fleet name `medusas`. CPF is present but coordination remains disabled.
+Continue with the [Medusa CPF example](../farol2_cpf/docs/simulation-example.md)
+to load paths and start cooperation.
 
 ## External simulator
 
@@ -57,6 +66,12 @@ The external integration must publish measurements under `/myellow0/measurement/
 and consume the corresponding actuator commands. This entry point does not
 check clock readiness; arrange that in the external system. See each package's
 interfaces for message types and conventions.
+
+For cooperation in this or another fleet, enable `cpf=true` and use the same
+`cpf_fleet` value on every participant. Each vehicle needs a CPF configuration,
+and its ID must fit the configured topology. Follow the
+[CPF mission workflow](../farol2_cpf/docs/operation.md#starting-a-cooperative-mission)
+after bringing up the stacks.
 
 ## Real vehicle
 
