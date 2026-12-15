@@ -37,9 +37,9 @@ velocity/covariance and invalid beam velocities/variances are NaN; missing beam
 ranges are positive infinity. Beam ids and directions remain present on dropout.
 Check `velocity_valid`, `status` and each beam's `valid` flag before using values.
 
-Farol Isaac publishes this message on `<vehicle>/measurement/dvl`, alongside
+Farol Isaac publishes this message on `<vehicle>/sensor/dvl`, alongside
 valid-only `geometry_msgs/Vector3Stamped` samples on
-`<vehicle>/measurement/velocity_over_ground`. Both outputs share the measurement
+`<vehicle>/sensor/velocity_over_ground`. Both outputs share the measurement
 timestamp, sensor frame and XYZ velocity. Three accepted independent beams are
 sufficient for a valid sample. The navigation filter continues to consume the
 standard vector topic; it does not consume `Dvl` directly.

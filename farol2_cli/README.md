@@ -72,7 +72,7 @@ farol bag info my_bag
 farol bag topics my_bag
 farol bag play my_bag --rate 2
 farol bag crop my_bag 10 20 -a
-farol bag crop my_bag 10 20 '/magicelectric0/measurement/*'
+farol bag crop my_bag 10 20 '/magicelectric0/sensor/*'
 farol drivers profiles
 farol drivers set all
 farol drivers set magicelectric

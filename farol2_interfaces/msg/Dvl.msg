@@ -1,7 +1,7 @@
 # Bottom-tracking DVL measurement. All vectors/covariances use the sensor
 # axes of header.frame_id and refer to the sensor origin, not the body origin.
 # Farol Isaac publishes forward/right/down sensor axes. The stamp is the
-# measurement time, shared with measurement/velocity_over_ground.
+# measurement time, shared with sensor/velocity_over_ground.
 std_msgs/Header header
 uint64 sequence
 
