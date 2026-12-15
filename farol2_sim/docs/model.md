@@ -1,4 +1,4 @@
-# farol2_sim
+# Simulation models
 
 `farol2_sim` provides a simple marine vehicle simulator for the Farol2 stack.
 It combines Fossen-style marine craft dynamics with rigid-body kinematics,
@@ -171,7 +171,7 @@ Q_i\boldsymbol{f}_i \\
 \boldsymbol{\tau}=\sum_i\boldsymbol{\tau}_i.
 $$
 
-#### Thrusters 
+#### Thrusters
 RPM commands are saturated and passed through a dead zone,
 transport delay $T_d$, and optional first-order motor response. If $N_d$ is the
 limited, delayed command and $\lambda>0$ is the motor pole,
@@ -206,7 +206,7 @@ and $s_T$ is a scale factor. The advance speed $u_r$ is the vehicle's through-wa
 surge velocity; mounting geometry determines the force axis and moment arm but
 does not change this advance speed. Thrust is zero at zero RPM.
 
-#### Rudder 
+#### Rudder
 The rudder angle $\delta$ follows a saturated command with an optional
 angular rate limit. For zero-angle mounting rotation $Q$ and offset
 $\boldsymbol{r}$, the local through-water velocity is
@@ -258,7 +258,7 @@ relative to the body, including rotational lever-arm effects where applicable.
 Sensors are selected with `sensor_list`. GNSS, IMU, DVL, depth cell, and odometer
 support configurable bias and Gaussian noise on their supported measurement
 channels. The altimeter and actuator feedback have no added measurement noise.
-The [example vehicle configuration](../config/vehicle.yaml) illustrates the
+The [example vehicle configuration](../config/sim.yaml) illustrates the
 available model and sensor settings.
 
 ## Simulation clock

@@ -1,0 +1,21 @@
+# Reference template for farol2_bringup/config/<vehicle>/default/waypoint.yaml.
+# Not loaded automatically. This launch currently ignores profile overrides.
+# Values below are examples; except open_loop, all settings must be supplied.
+/**/waypoint:
+  ros__parameters:
+    # use_sim_time: false # Supplied by bringup; timer uses ROS time.
+    node_frequency: 10.0 # Required finite positive control frequency [Hz].
+    cdist: 1.5          # Arrival radius [m]; translation becomes zero inside it.
+    delta_t: 5.0        # Projected-hold horizon [s] for x=y=-3.
+    open_loop: false    # Code default. Standard only: true commands x=0.3 while approaching.
+    # Does not select inner-loop RPM mode; choose compatible modes separately.
+    type1:
+      gains:
+        ku: 1.0         # Standard/loose surge scale [m/s], positive.
+        ks: 4.0         # Distance response-shaping scale [m], positive.
+        speed_turn: 5.0 # Loose heading-reference rate bound [degrees/s], positive.
+    type2:
+      gains:
+        k1: 0.05        # Heading-controller longitudinal saturated error weight [m/s].
+        k2: 0.1         # Heading-controller lateral saturated error weight [m/s].
+        k3: 0.1         # Yaw-error feedback [1/s], producing degrees/s.

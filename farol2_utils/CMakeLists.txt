@@ -63,6 +63,9 @@ install(
   DESTINATION include
 )
 
+install(DIRECTORY docs DESTINATION share/${PROJECT_NAME})
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
+
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_include_directories(include)
 ament_export_dependencies(Eigen3 rclcpp tf2 tf2_eigen tf2_ros)

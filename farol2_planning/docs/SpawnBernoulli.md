@@ -1,13 +1,9 @@
-[dsor\_paths](README.md)/SpawnBernoulli Service
-==============================================
+# SpawnBernoulliPath
 
-Service inside `paths` that spawns a Bernoulli lemniscate type of path.
+Vehicle-relative endpoint: `SpawnBernoulliPath`. Type:
+[`farol2_planning/srv/SpawnBernoulli`](../srv/SpawnBernoulli.srv).
 
-```
-float64 radius
-float64 center_x
-float64 center_y
-float64 z
----
-bool success
-```
+Add a standalone periodic Bernoulli lemniscate of positive radius scale at center_x/center_y and z, in metres. Cannot be combined with other sections.
+
+The reply contains `success`. See [path behavior](paths.md) for composition,
+speed coverage and evaluation modes.

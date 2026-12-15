@@ -73,6 +73,7 @@ install(TARGETS vehicle_sim sim_clock DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/farol2_sim DESTINATION include)
 install(DIRECTORY launch docs config DESTINATION share/${PROJECT_NAME}
   PATTERN "__pycache__" EXCLUDE)
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
 ament_export_targets(export_farol2_sim_dynamics HAS_LIBRARY_TARGET)
 ament_export_dependencies(Eigen3 farol2_utils)
 

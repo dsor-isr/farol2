@@ -1,6 +1,6 @@
 # Three-Medusa cooperative simulation
 
-This example uses Farol2's [vehicle simulator](../../farol2_sim/docs/README.md)
+This example uses Farol2's [vehicle simulator](../../farol2_sim/README.md)
 with `mred0`, `myellow1` and `mblack2`. It loads corresponding parallel
 paths and starts each vehicle's PF and CPF controllers. For package behavior,
 configuration and interfaces, see the [CPF README](../README.md).

@@ -1,6 +1,8 @@
-# Simulation refactor plan
+# Historical simulation refactor notes
 
-Implementation notes and verification commands: [simulation documentation](README.md).
+This document records earlier review findings and plans; its status statements
+are historical, not a current completion checklist. Current behavior and configuration:
+ [simulation documentation](../README.md).
 
 The shared dynamics/actuator implementation is in place. Core tests and offline
 checks of all six configurations pass; live ROS verification remains pending

@@ -1,13 +1,6 @@
-# farol2_utils
+# Utility API reference
 
-## Generic description
-`farol2_utils` provides small, reusable math/signal-processing utilities used by multiple FAROL2 control and navigation nodes.
-
-Main goals:
-- deterministic runtime behavior
-- low-overhead real-time calls
-- simple APIs with explicit configuration and state reset
-- reusable templates for angle conversion/wrapping
+See the [package README](../README.md) for the overview.
 
 ## Features included in package
 
@@ -18,7 +11,8 @@ Main goals:
 - `wrapTo2Pi(T)`: wrap angle to `[0, 2*pi)`
 - `wrapToPi(T)`: wrap angle to `[-pi, pi)`
 
-These are header-only templates, no allocation, suitable for hot loops.
+Use floating-point arguments for the conversion/wrapping templates. Their units
+are explicit; they do not validate or convert coordinate frames.
 
 ### Geometry helpers (`include/farol2_utils/geometry.hpp`)
 
@@ -112,7 +106,7 @@ Key points:
 - supports derivative outputs (`y`, `dy`, `ddy`)
 - optional angle-aware wrapping flow
 
-Detailed documentation: `docs/low_pass_filter.md`
+Detailed documentation: [low-pass filter](low_pass_filter.md)
 
 #### Notch filter (`include/farol2_utils/filters/notch_filter.hpp`, `src/notch_filter.cpp`)
 Causal 2nd-order IIR notch filter for online rejection around one target frequency.
@@ -121,9 +115,9 @@ Key points:
 - runtime sample-by-sample update
 - runtime Nyquist guard (`f0 < fs/2`)
 - explicit internal state reset
-- low computational cost per sample
+- coefficients are recomputed from the selected sample period
 
-Detailed documentation: `docs/notch_filter.md`
+Detailed documentation: [notch filter](notch_filter.md)
 
 ## Build and dependency notes
 - library target links Eigen3 (required by low-pass state-space implementation)
@@ -161,3 +155,22 @@ for (double x : signal) {
   (void)y;
 }
 ```
+
+## Moving average and TF
+
+[MovingAverageFilter](moving_average_filter.md) supports sample-count and
+duration-weighted time windows, with optional radian unwrapping.
+[StaticTransformLookup and parameter loading](tf-and-parameters.md) describe
+mount-cache behavior and ROS array constraints.
+
+## CMake integration
+
+```cmake
+find_package(farol2_utils REQUIRED)
+target_link_libraries(my_target PRIVATE farol2_utils::farol2_utils)
+```
+
+For angle, geometry and validation headers alone, use
+`farol2_utils::farol2_utils_geometry`. When embedding as a subdirectory without
+ROS, `FAROL2_UTILS_GEOMETRY_ONLY=ON` exposes that interface and returns before
+ament/filter setup. It is an embedding option, not a standalone ROS node.

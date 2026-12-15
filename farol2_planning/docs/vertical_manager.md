@@ -1,5 +1,7 @@
 # Vertical manager
 
+See the [package README](../README.md) and [complete configuration reference](../config/planning.yaml).
+
 `vertical_manager_node` provides per-vehicle depth, altitude and surface commands.
 Its source is in `src/vertical_manager/vertical_manager_node.cpp`. The planning
 launch starts it in `/<vehicle>/planning`, alongside the path node.

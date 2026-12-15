@@ -1,4 +1,6 @@
-# [path_following](README.md)/StartPF
+# Start path following
+
+See the [package README](../README.md).
 
 Start the selected path-following algorithm through
 `/<vehicle>/path_following/Start` (`std_srvs/srv/Trigger`).
@@ -25,8 +27,8 @@ altitude controller controls heave. Path following does not enable depth itself
 or publish a depth reference.
 
 The path starts only after the mode request succeeds. Missing/stale inner-loop
-status (older than two seconds), an unavailable service, a rejected request or a
-two-second service timeout returns `success: false` and leaves path following
+status (older than two wall-clock seconds), an unavailable service, a rejected request or a
+two-second wall-clock service timeout returns `success: false` and leaves path following
 stopped; the node logs the reason. Calling Start while already running succeeds
 without restarting the algorithm. Stopping does not restore the former 3D mode.
 
@@ -43,3 +45,9 @@ The [vertical manager](../../farol2_planning/docs/vertical_manager.md) holds the
 the matching 2D water/ground velocity mode on start and keeps publishing its
 horizontal motion references. Stopping path following leaves the depth target
 held; call `/myellow0/planning/surface` to surface and release vertical control on arrival.
+
+After a successful Start, execution still waits for navigation and path messages
+received while running. Start does not validate path geometry or all feedback.
+Closest-point mode requests to planning are asynchronous and are not included in
+the service's success check. Virtual-target controllers only seed gamma, so
+planning must already be in gamma mode. See [controller compatibility](controllers.md#progress-and-compatibility).

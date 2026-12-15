@@ -21,7 +21,7 @@ public:
   explicit Config(const std::string & vehicle)
   : data_(rcl_yaml_node_struct_init(rcutils_get_default_allocator()), rcl_yaml_node_struct_fini) {
     const std::string file = std::string(FAROL2_SOURCE_ROOT) + (vehicle == "example" ?
-      "/farol2_sim/config/vehicle.yaml" : "/farol2_bringup/config/" + vehicle + "/default/sim.yaml");
+      "/farol2_sim/config/sim.yaml" : "/farol2_bringup/config/" + vehicle + "/default/sim.yaml");
     if (!data_ || !rcl_parse_yaml_file(file.c_str(), data_.get())) {
       throw std::runtime_error("Cannot parse " + file);
     }

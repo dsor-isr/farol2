@@ -1,20 +1,17 @@
-[dsor\_paths](README.md)/PathData Message
-==============================================
+# PathData
 
-Message inside `paths` that carries the path data.
+[`farol2_planning/msg/PathData`](../msg/PathData.msg) is published on
+`/<vehicle>/path_following/path_data`. See [path evaluation](paths.md).
 
-```
-Header header          # Headers for the message and sequence ID with consecutively increasing ID
-float64 gamma          # The gamma parameter used for the computations
-float64[3] pd          # The path position, derivative and second derivative
-float64[3] d_pd
-float64[3] dd_pd
-float64 curvature      # The curvature, tangent norm and derivative norm
-float64 tangent
-float64 derivative_norm
-float64 vd             # The speeds desired for the path parameter
-float64 d_vd
-float64 vehicle_speed
-float64 gamma_min      # The minimum and maximum value that gamma can achieve for the current path
-float64 gamma_max
-```
+| Field | Meaning |
+| --- | --- |
+| `header` | Evaluation/publication time and configured frame label. |
+| `gamma` | Parameter at which the path was evaluated. |
+| `pd`, `d_pd`, `dd_pd` | Position (m), first and second derivatives with respect to gamma. |
+| `curvature`, `tangent`, `derivative_norm` | Horizontal curvature (1/m), tangent angle (rad) and norm of first derivative (m/gamma). |
+| `vd`, `d_vd` | Desired gamma rate (gamma/s) and its derivative with respect to gamma. |
+| `vehicle_speed` | `vd * derivative_norm`, m/s. |
+| `gamma_min`, `gamma_max` | Path progress bounds. Periodic standalone shapes need external completion logic. |
+
+This message describes geometry and nominal progress. It does not include CPF
+correction or directly command thrust, heading or vertical mode.

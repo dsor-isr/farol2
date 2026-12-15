@@ -1,123 +1,109 @@
 # FAROL 2
-This repository is home to the code stack for underwater marine vehicles (both AUVs and ROVs) used by the DSOR-ISR (Dynamical System and Ocean Robotics - Institute for Systems and Robotics) Team. It contains the base of the Guidance, Navigation and Control algorithms found in DSOR marine vehicles, such as the Medusa AUVs, BlueROV2, DELFIM Catamaran and SLOCUM Gliders.
 
-## Disclaimer
+FAROL 2 is the ROS 2 guidance, navigation and control stack for DSOR-ISR marine
+vehicles. It supports underwater and surface vehicles, with shared controllers,
+vehicle-specific configuration and a built-in motion/sensor simulator.
 
-This code stack is the product of the work of many people that passed through the DSOR-ISR organisation. It suffered countless iterations through the years. While its essence survived ever since, the same can't be said about its contribution history. The last version is available [here](https://github.com/dsor-isr/farol).
-The current version is built using ROS2 Jazzy, aiming to migrate the previous one from ROS1 Noetic.
+This repository targets ROS 2 Jazzy on Ubuntu 24.04. It succeeds the
+[ROS 1 FAROL stack](https://github.com/dsor-isr/farol). Supplied configurations cover
+`bluerov`, `delfim`, `magicelectric`, `mblack`, `mred` and `myellow`; supported
+control axes and sensors differ by vehicle.
 
-## Requirements
+## How the stack fits together
 
-- Ubuntu 24.04 LTS
-- [ROS2 Jazzy](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)
-- Python 3.12.3
-
-## Installation
-
-Create a colcon workspace, as such:
-
-```bash
-mkdir -p ~/colcon_ws_sim/src
+```mermaid
+flowchart LR
+    IO["Sensors / vehicle simulator"] --> NAV[Navigation]
+    NAV --> PF["Path following / waypoint"]
+    PLAN["Planning: geometry + speed"] --> PF
+    CPF["Cooperative progress"] --> PF
+    PF --> IL["Inner-loop control"]
+    V["Planning: vertical manager"] --> IL
+    IL --> AL["Actuator allocation"]
+    AL --> ACT["Actuators / vehicle simulator"]
+    ACT --> IO
 ```
 
-Clone this repository and its submodules to the colcon workspace:
+Navigation publishes body motion and position. Guidance generates velocity,
+heading or body-rate references; the inner loop turns those into force/torque
+requests. Allocation uses vehicle geometry and actuator models to generate RPM
+and rudder commands. Description supplies the mount/frame tree, bringup connects
+the stack, and CPF optionally synchronizes progress between vehicles.
+
+## Build and run
+
+Install the [ROS 2 Jazzy development environment](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html),
+colcon and rosdep. GeographicLib and Xacro are also required; rosdep resolves the
+package dependencies. With rosdep initialized and the required GitHub access:
 
 ```bash
-cd ~/colcon_ws_sim/src
+mkdir -p ~/farol2_ws/src
+cd ~/farol2_ws/src
 git clone --recurse-submodules git@github.com:dsor-isr/farol2.git
-```
-
-If you're planning on using FAROL 2 in your own repo, consider cloning FAROL 2 as a submodule instead:
-
-```bash
-git submodule add --recursive git@github.com:dsor-isr/farol2.git
-```
-
-## Install libraries
-
-```
-sudo apt install libgeographiclib-dev
-sudo apt-get install -y ros-jazzy-xacro
-```
-
-## Using FAROL 2 QOL scripts and alias
-
-In order to use FAROL 2 QOL scripts and alias, the following lines should be added to the `~/.bashrc` file. **Note that** these lines already add default ROS2 setup, including the `colcon_cd` command. **Remember to** set `$COLCON_HOME` to the directory where the colcon workspace is created.
-
-```bash
-#### FAROL 2 CONFIGURATIONS ####
-# Create a file to store the latest colcon workspace (if it does not exist) and put in the first line the default name, i.e. colcon_ws
-if [ ! -f ~/.colcon_ws_config ]; then touch ~/.colcon_ws_config && echo colcon_ws > ~/.colcon_ws_config ;fi
-
-# Set the variable COLCON_WS with the workspace in the colcon_ws_config file
-export COLCON_WS=$(head -n 1 ~/.colcon_ws_config)
-
-# Function to update the default colcon workspace variable and store the last setting in the file
-set_colcon_ws_function() {
-    #set COLCON_WS according the an input parameter
-    export COLCON_WS=colcon_ws_$1
-    echo COLCON_WS = ${COLCON_WS}
-
-    # save into a hidden file the catkin workspace setting
-    echo $COLCON_WS > ~/.colcon_ws_config
-    source ~/.bashrc
-}
-
-# ROS2
-# source ros jazzy
+cd ~/farol2_ws
 source /opt/ros/jazzy/setup.bash
-
-# source colcon workspace setup
-export COLCON_HOME=${HOME}/dsor/ # change according to where the colcon workspace is created
-export COLCON_ROOT=${COLCON_HOME}${COLCON_WS}
-source ${COLCON_ROOT}/install/setup.bash
-
-# create directory for saving ROS data
-export ROSDATA_DIR=${COLCON_HOME}ROSData
-if [ ! -d "$ROSDATA_DIR" ]; then
-    mkdir -p "$ROSDATA_DIR"
-fi
-
-# set discovery range
-ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-
-# set colcon_cd autocomplete
-source /usr/share/colcon_cd/function/colcon_cd.sh
-source /usr/share/colcon_cd/function/colcon_cd-argcomplete.bash
-export _colcon_cd_root=${COLCON_ROOT}
-
-# easy sourcing
-alias S='source ${HOME}/.bashrc'
-```
-
-## Compiling
-
-Source your colcon workspace dependent setup files, move to the colcon workspace, using `colcon_cd`, for example, and compile:
-
-```bash
-set_colcon_ws_function sim
-colcon_cd
+rosdep install --from-paths src --ignore-src --rosdistro jazzy -r -y
 colcon build --symlink-install
+source install/setup.bash
 ```
 
-## Running a system
+Source the workspace in each terminal. Follow the [system bringup guide](docs/system-bringup.md)
+for a simulated vehicle/fleet, external simulator or real-vehicle deployment.
+Simulation uses one shared world clock per ROS domain. Real sensor/actuator
+drivers are integrated separately; the current real launcher leaves driver
+startup to the deployment.
 
-See the [system bringup guide](docs/system-bringup.md) for simulation, external
-simulators, real-vehicle integration, and recording. The
-[bringup package README](farol2_bringup/README.md) explains stack composition and
-configuration.
+The optional [farol CLI](farol2_cli/README.md) provides workspace, launch, bag and
+other commands. Its [shell setup](farol2_cli/docs/shell-integration.md) replaces the
+old repository-wide bashrc recipe.
 
-<!-- ### Citation
-If you use Farol 2 in a scientific publication, please cite:
-```
-TODO
-```
+## Packages
 
-### Documentation -->
+| Package | Responsibility |
+| --- | --- |
+| [farol2_allocation](farol2_allocation/README.md) | Body wrench to thruster RPM and optional rudder command. |
+| [farol2_bringup](farol2_bringup/README.md) | Vehicle/fleet composition, namespaces, clocks and configuration loading. |
+| [farol2_cli](farol2_cli/README.md) | The `farol` command and optional shell integration. |
+| [farol2_cpf](farol2_cpf/README.md) | Event-triggered cooperative path-progress synchronization. |
+| [farol2_description](farol2_description/README.md) | Vehicle Xacro models and sensor/actuator frames. |
+| [farol2_inner_loop](farol2_inner_loop/README.md) | Scalar PID motion control, mode selection and direct-RPM mode. |
+| [farol2_interfaces](farol2_interfaces/README.md) | Shared state, sensor, actuator and mission message types. |
+| [farol2_nav](farol2_nav/README.md) | Measurement mapping, water-motion prediction and navigation filters. |
+| [farol2_path_following](farol2_path_following/README.md) | Path convergence, controller selection and progress/reference generation. |
+| [farol2_planning](farol2_planning/README.md) | Path geometry/speeds, mission parsing and held vertical targets. |
+| [farol2_sim](farol2_sim/README.md) | Marine dynamics, actuators, sensors and shared simulation clock. |
+| [farol2_utils](farol2_utils/README.md) | Shared C++ math, filters, validation, parameter and TF helpers. |
+| [farol2_waypoint](farol2_waypoint/README.md) | Horizontal waypoint approaches and position/heading control. |
 
-### Active Developers
-- Ravi Regalo <ravi.regalo@tecnico.ulisboa.pt>
+The vendored `3rd_party/nmea_msgs` submodule supplies upstream NMEA message types.
+Its documentation and license remain upstream-owned.
 
-### License
-Farol is open-sourced under the MIT license. See the [LICENSE](LICENSE) file for details.
+## Configuration and conventions
 
+Vehicle settings live in `farol2_bringup/config/<vehicle>/<profile>/`; package
+`config/<short_name>.yaml` files are reference templates, not automatic runtime
+defaults. Inner loop, path following, simulation and CPF load profile overrides;
+nav, planning, allocation and waypoint currently load only `default`. Description
+uses Xacro/launch settings; CLI and utilities have their own configuration APIs.
+See [bringup configuration](farol2_bringup/docs/configuration.md).
+
+Namespaces normally use vehicle name plus ID, such as `/myellow0/`. Navigation
+uses NED and body forward/right/down axes. Distances are metres; ROS control
+attitude/rate interfaces use degrees/degrees/s, while model/TF calculations
+usually use radians. Each interface reference states its units and exceptions.
+NaN marks unused motion-reference components; zero is an active setpoint.
+
+`mission_status` coordinates idle (0), waypoint (4) and path following (6).
+State publication does not universally imply fresh underlying measurements;
+read the navigation and controller timeout rules. Path-following controller
+compatibility and legacy limits are listed in its [controller reference](farol2_path_following/docs/controllers.md).
+
+## Documentation and contributions
+
+Start with a package README, then follow its links for theory, parameter meaning
+and detailed interfaces. Keep whole-stack startup in the system guide.
+[Contribution notes](docs/contributing.md) describe the Git workflow, documentation
+layout and validation. The [documentation site](https://dsor-isr.github.io/farol2/)
+publishes the Markdown maintained here.
+
+FAROL 2 is available under the [MIT license](LICENSE).
