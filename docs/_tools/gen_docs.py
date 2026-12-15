@@ -1,8 +1,9 @@
 """Assemble the documentation website from the Markdown spread across the repo.
 
-MkDocs runs this script at build time (via the ``gen-files`` plugin). It copies
-the root README, the top-level ``docs/`` guides and every package's ``README.md``
-and ``docs/`` folder into the site, *without* touching the source files, and:
+MkDocs runs this script at build time (via the ``gen-files`` plugin). The site is
+built from the top-level ``docs/`` folder; this script adds the root README and
+every package's ``README.md`` and ``docs/`` folder to it, *without* touching the
+source files, and:
 
 * rewrites relative links so they keep working on the website — links to other
   documentation pages are remapped, links to source files (``.yaml``, ``.msg``,
@@ -28,7 +29,7 @@ import mkdocs_gen_files
 
 log = logging.getLogger("mkdocs.plugins.gen_docs")
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]  # docs/_tools/gen_docs.py -> repo root
 REPO_URL = "https://github.com/dsor-isr/farol2"
 
 # Internal working notes that should not be published.
@@ -85,12 +86,13 @@ site_map: dict[str, str] = {}  # repo-relative source -> site-relative destinati
 packages: dict[str, dict] = {}
 
 site_map["README.md"] = "installation.md"
+# Guides: Markdown directly in docs/ (already part of the site; only their links
+# are rewritten). index.md is the landing page.
 guides = []
-for f in sorted((REPO / "docs").rglob("*")):
-    if f.is_file():
-        site_map[rel(f)] = "guides/" + f.relative_to(REPO / "docs").as_posix()
-        if f.suffix == ".md":
-            guides.append(rel(f))
+for f in sorted((REPO / "docs").glob("*.md")):
+    site_map[rel(f)] = f.name
+    if f.name != "index.md":
+        guides.append(rel(f))
 
 for pkg_dir in sorted(REPO.glob("farol2_*")):
     pkg = pkg_dir.name
@@ -249,7 +251,7 @@ for src, dest in site_map.items():
         text = rewrite_links(src, (REPO / src).read_text(encoding="utf-8"))
         with mkdocs_gen_files.open(dest, "w", encoding="utf-8") as fh:
             fh.write(text)
-        # edit_uri points at website/, so climb one level to reach the repo root.
+        # edit_uri points at docs/, so climb one level to reach the repo root.
         mkdocs_gen_files.set_edit_path(dest, "../" + src)
     else:
         with mkdocs_gen_files.open(dest, "wb") as fh:

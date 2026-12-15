@@ -19,7 +19,7 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 
     Install the dependencies, build the workspace and set up the shell helpers.
 
-    [:octicons-arrow-right-24: Installation](installation.md)
+    [:octicons-arrow-right-24: Installation](../README.md)
 
 -   :material-play-circle: **Run a system**
 
@@ -27,7 +27,7 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 
     Launch a simulated vehicle or fleet, connect a real vehicle and record data.
 
-    [:octicons-arrow-right-24: System bringup](guides/system-bringup.md)
+    [:octicons-arrow-right-24: System bringup](system-bringup.md)
 
 -   :material-sigma: **Understand the algorithms**
 
@@ -35,7 +35,7 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 
     PID design, cooperative path following, navigation filters and allocation.
 
-    [:octicons-arrow-right-24: PID theory](packages/farol2_inner_loop/docs/pid-theory.md)
+    [:octicons-arrow-right-24: PID theory](../farol2_inner_loop/docs/pid-theory.md)
 
 -   :material-console: **Use the CLI**
 
@@ -43,7 +43,7 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 
     The `farol` command-line tool for everyday operation.
 
-    [:octicons-arrow-right-24: CLI reference](packages/farol2_cli/docs/commands.md)
+    [:octicons-arrow-right-24: CLI reference](../farol2_cli/docs/commands.md)
 
 </div>
 
@@ -52,8 +52,8 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 Vehicle models and configurations are provided for the Medusa AUVs (`mred`,
 `myellow`, `mblack`), the BlueROV2 (`bluerov`), the DELFIM catamaran (`delfim`) and
 MagicElectric (`magicelectric`). See
-[vehicle frames](packages/farol2_description/docs/frames.md) and the
-[bringup configuration](packages/farol2_bringup/docs/configuration.md).
+[vehicle frames](../farol2_description/docs/frames.md) and the
+[bringup configuration](../farol2_bringup/docs/configuration.md).
 
 ## Stack overview
 
@@ -79,11 +79,11 @@ flowchart LR
 
 | Area | Packages |
 | --- | --- |
-| Guidance and control | [inner loops](packages/farol2_inner_loop/README.md) · [allocation](packages/farol2_allocation/README.md) · [path following](packages/farol2_path_following/docs/README.md) · [cooperative path following](packages/farol2_cpf/README.md) |
-| Navigation | [navigation filter](packages/farol2_nav/README.md) |
-| Planning and missions | [paths and vertical manager](packages/farol2_planning/docs/README.md) · [waypoint](packages/farol2_waypoint/docs/README.md) |
-| Vehicles and simulation | [bringup](packages/farol2_bringup/README.md) · [description](packages/farol2_description/README.md) · [simulator](packages/farol2_sim/docs/README.md) |
-| Infrastructure | [interfaces](packages/farol2_interfaces/README.md) · [utilities](packages/farol2_utils/docs/farol_utils.md) · [CLI](packages/farol2_cli/README.md) |
+| Guidance and control | [inner loops](../farol2_inner_loop/) · [allocation](../farol2_allocation/) · [path following](../farol2_path_following/) · [cooperative path following](../farol2_cpf/) |
+| Navigation | [navigation filter](../farol2_nav/) |
+| Planning and missions | [paths and vertical manager](../farol2_planning/) · [waypoint](../farol2_waypoint/) |
+| Vehicles and simulation | [bringup](../farol2_bringup/) · [description](../farol2_description/) · [simulator](../farol2_sim/) |
+| Infrastructure | [interfaces](../farol2_interfaces/) · [utilities](../farol2_utils/docs/farol_utils.md) · [CLI](../farol2_cli/) |
 
 ## Contributing to these docs
 

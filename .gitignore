@@ -1,25 +1,48 @@
-# Python Tools for Visual Studio (PTVS)
+# --- colcon build outputs ---------------------------------------------------
+build/
+install/
+log/
+
+# --- Python -----------------------------------------------------------------
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
 
-# Local History for Visual Studio
+# --- ROS data ---------------------------------------------------------------
+rosbag2_*/
+*.db3
+*.mcap
+
+# --- Documentation website (mkdocs build output and tool caches) -------------
+site/
+.cache/
+
+# --- Editors and OS ---------------------------------------------------------
+# Local History for Visual Studio / VSHistory
 .localhistory/
 .history/
-
-# Visual Studio History (VSHistory) files
 .vshistory/
-
-# VS Code files for those working on multiple tools
+# VS Code: keep only shared project settings
 .vscode/
-.cenas/
 !.vscode/settings.json
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
 *.code-workspace
+*.swp
+*~
+.DS_Store
 
-build/
-install/
-log/
-# Documentation website build output
-site/
+# --- Claude Code personal settings ------------------------------------------
+.claude/settings.local.json
+
+# --- Local working material (notes, references, presentations) --------------
+.cenas/
+.temp/
+.references/
+.farol2_presentation/

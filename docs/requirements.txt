@@ -1,5 +1,5 @@
 # Tools to build the documentation website (not needed to build or run FAROL 2).
-#   pip install -r requirements-docs.txt
+#   pip install -r docs/requirements.txt
 mkdocs==1.6.1
 mkdocs-material==9.8.2
 mkdocs-gen-files==0.6.1
