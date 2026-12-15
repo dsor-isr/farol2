@@ -103,15 +103,12 @@ install(TARGETS
 
 install(DIRECTORY
   launch
+  config
+  docs
   DESTINATION share/${PROJECT_NAME}
 )
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config")
-  install(DIRECTORY
-    config
-    DESTINATION share/${PROJECT_NAME}
-  )
-endif()
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
 
 # Export controller library for downstream packages
 ament_export_targets(export_${PROJECT_NAME}_controllers HAS_LIBRARY_TARGET)

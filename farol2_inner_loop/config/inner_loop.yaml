@@ -1,0 +1,278 @@
+# Reference template for farol2_bringup/config/<vehicle>/<profile>/inner_loop.yaml.
+# This file is NOT loaded automatically. It lists code defaults, not tuned gains.
+# Set controllable axes, modes, per-channel gains and realistic force/torque limits
+# for the vehicle. Keep only the channel blocks the vehicle needs.
+# See ../docs/configuration.md and ../docs/pid-theory.md for details.
+/**/inner_loop:
+  ros__parameters:
+    # Bringup supplies the clock setting; all timing below uses ROS time.
+    # use_sim_time: false
+    # vehicle_name and vehicle_id are launch inputs for config/namespace selection,
+    # not controller settings.
+
+    node_frequency: 10.0  # Control frequency [Hz], finite and positive.
+    ref_timeout: 2.0      # Maximum reference age [s], finite and positive.
+    nav_timeout: 2.0      # Maximum navigation age [s], finite and positive.
+
+    # Supported force axes: surge, sway, heave. Torque axes: roll, pitch, yaw.
+    # Use [none] for a group without PID capability. An angular axis creates both
+    # an attitude PID and a body-rate PID. Unsupported references are ignored.
+    vehicle.linear_axes: [surge]
+    vehicle.angular_axes: [yaw]
+
+    # All choices shown are available by default. To offer direct RPM, add
+    # open_loop to velocity and replace open_loop.max_rpm with vehicle scales.
+    available_modes.velocity: [velocity_ground_3d, velocity_water_3d, velocity_ground_2d, velocity_water_2d, survey_speed_ground]
+    available_modes.attitude: [attitude, survey_course_ground]
+    # Must include idle. Add depth/altitude only with heave capability.
+    available_modes.vertical: [idle]
+    # Startup choices must be available. Survey speed/course are runtime only.
+    startup_modes.velocity: velocity_water_2d
+    startup_modes.attitude: attitude
+    startup_modes.vertical: idle
+
+    # Open-loop reference x is a fraction [0,1] of each thruster's RPM scale.
+    # Scales must follow allocation's thruster order and be finite/nonnegative,
+    # with at least one positive entry when open_loop is offered. [0.0] is the
+    # code default and must be replaced before enabling that mode.
+    open_loop.max_rpm: [0.0]
+    # If true, mission_status == 0 commands zero RPM. Does not gate PID channels.
+    open_loop.require_mission_active: false
+
+    # Reference-filter settings shared by all channels.
+    lpf_order: 2          # Integer >= 1.
+    lpf_design: bessel   # bessel or butterworth.
+    lpf_method: tustin   # tustin, zoh or euler.
+
+    # Per-channel parameter meanings (all blocks below use code defaults):
+    # kp/ki/kd: gains; zero means no contribution. Angular PIDs use radians.
+    # kffv_lin/kffv_sq multiply the controlled state's RATE and rate*abs(rate);
+    # kffa multiplies the generated reference acceleration. These are not
+    # automatically drag compensation for a velocity PID. Defaults are zero.
+    # tau_min/tau_max: finite lower/upper output bounds with min < max, in N for
+    # surge/sway/heave/depth/altitude, N.m for attitude and body-rate channels.
+    # Defaults +/-1e9 are not vehicle limits; replace them before operation.
+    # delta_implementation: true = incremental PID with back-calculation;
+    # false = positional PID with conditional integration.
+    # use_rate_limiter: enable successive reference-change limits after the
+    # first sample (which initializes directly to the incoming reference).
+    # rate_limit: nonpositive disables limiting. Units: m/s^2 for velocity,
+    # deg/s for attitude, rad/s^2 for body rate, m/s for depth/altitude.
+    # use_ref_lpf: generate filtered reference and derivatives. If false,
+    # reference derivatives are zero. Legacy use_lpf (default true) is used only
+    # when use_ref_lpf is absent; do not set both to select different behavior.
+    # use_filtered_ref_for_control: track filtered rather than rate-limited ref.
+    # lpf_wc: finite positive cutoff [rad/s] for reference filtering and the PID's
+    # state differentiator, even when reference filtering is disabled.
+    # debug: publish this channel's PID diagnostics; angular values in radians.
+    # Use change_pid_params for live gains/limits and set_modes for live modes;
+    # save desired changes in vehicle YAML for the next startup.
+
+    # Body-x velocity; shared by water/ground and survey speed.
+    surge:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Body-y velocity; requires sway capability.
+    sway:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Body-z velocity; requires heave and a 3D velocity mode with vertical idle.
+    heave:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Roll attitude; requires roll capability.
+    roll:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Pitch attitude; requires pitch capability.
+    pitch:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Yaw attitude or survey course; requires yaw capability.
+    yaw:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Body p rate; created with roll capability.
+    roll_rate:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Body q rate; created with pitch capability.
+    pitch_rate:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Body r rate; created with yaw capability.
+    yaw_rate:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Depth, positive down; requires heave and depth in available_modes.vertical.
+    depth:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false
+
+    # Bottom clearance; requires heave and altitude in available_modes.vertical.
+    altitude:
+      kp: 0.0
+      ki: 0.0
+      kd: 0.0
+      kffv_lin: 0.0
+      kffv_sq: 0.0
+      kffa: 0.0
+      tau_min: -1000000000.0
+      tau_max: 1000000000.0
+      delta_implementation: true
+      use_rate_limiter: false
+      rate_limit: 0.0
+      use_ref_lpf: true
+      # use_lpf: true  # Legacy fallback; remove use_ref_lpf to use this alias.
+      use_filtered_ref_for_control: false
+      lpf_wc: 1.0
+      debug: false

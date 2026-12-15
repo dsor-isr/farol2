@@ -2,7 +2,7 @@
 
 This page describes the scalar PID used by `farol2_inner_loop`, including the
 implemented discrete equations and model-based initial gains. For mode selection,
-configuration and ROS interfaces, see the [package README](README.md).
+configuration and ROS interfaces, see the [package README](../README.md).
 
 ## Channel model and scope
 
