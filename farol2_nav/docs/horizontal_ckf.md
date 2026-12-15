@@ -1,6 +1,7 @@
 # Horizontal Complementary Kalman Filter
 
 `horizontal_ckf` estimates horizontal position, ground velocity and water current.
+See the [package README](../README.md) and [input retention rules](pipeline.md).
 
 ## Inputs and outputs
 
@@ -105,3 +106,30 @@ are **variances**; process noise specifies variance growth per second.
 The overwrite flags can be changed live. Disabling one preserves the incoming
 state fields while estimation continues internally. Other parameters are read
 at startup.
+
+## Source selection and limits
+
+Measured water velocity wins while its tracked age is at most
+`water_velocity_timeout`; a nonnegative timeout defaults to 1 s. If it expires, an
+earlier predictor output is selected. If neither source is available, the
+water-velocity output becomes NaN. Only newly accepted sensor measurements are
+fused; a held measurement is not a new independent observation. Model velocity
+is instead a process input with `model_velocity_variance` added each prediction.
+
+Position-only updates can establish horizontal ground velocity. Body velocity
+inputs need valid body-to-NED attitude. Current becomes available after a water
+source participates; before that, a configured current prior is internal only.
+Current accuracy requires enough information to separate water motion from
+ground motion. A model bias can appear as current.
+
+Filtered ground velocity preserves the last measured NED down component. Without
+that, it uses water down velocity when available, otherwise zero. This is a
+horizontal estimator, not a heave filter. A position block is reinitialized on
+UTM-zone/hemisphere changes. With direct UTM input and no latitude, `utm_northp`
+selects the hemisphere.
+
+All numerical settings must be finite. Process noise, water timeout and initial
+current speed may be zero; measurement/model variances and initial covariances
+must be positive. Position variances use m²; velocity/current variances use
+(m/s)². Process values express the corresponding variance growth per second;
+model variance is added per prediction, without time scaling.

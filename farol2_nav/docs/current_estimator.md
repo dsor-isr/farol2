@@ -1,117 +1,74 @@
-# current_estimator
+# Position-current estimator
 
-## Purpose
+`current_estimator` estimates horizontal current from position fixes and upstream
+body-frame water velocity. It writes only current to shared state; its smoothed
+position is diagnostic. It is an alternative to the broader
+[horizontal filter](horizontal_ckf.md). See the [README](../README.md).
 
-`current_estimator` estimates horizontal current velocity while smoothing horizontal position.
+## Model and inputs
 
-It is designed to work after `sample_and_hold`: it consumes the already-populated position/yaw channels from shared state, then writes back corrected position and current estimate.
-
-## State and model
-
-The filter state is:
-
-- $x = [x_{pos}, y_{pos}, c_x, c_y]^T$
-
-with:
-
-- $x_{pos}, y_{pos}$: horizontal position (northing/easting)
-- $c_x, c_y$: water-current velocity components in NED
-
-Prediction model:
+The state is $x=[N,E,c_N,c_E]^T$. With water-relative surge/sway $(u,v)$ and heading
+$\psi$ from the body-to-NED rotation, prediction uses
 
 $$
-\dot{x}_{pos} = v_{x,model} + c_x
-$$
-$$
-\dot{y}_{pos} = v_{y,model} + c_y
-$$
-
-where $(v_{x,model}, v_{y,model})$ is obtained from:
-
-1. an RPM-to-body-velocity model that estimates both surge and sway,
-2. projection to NED using current yaw.
-
-The body-frame velocity model is:
-
-$$
-\dot{u} = \frac{1}{m_u}(\tau_u + X_u u + X_{uu}|u|u)
+\dot N=u\cos\psi-v\sin\psi+c_N,\qquad
+\dot E=u\sin\psi+v\cos\psi+c_E,\qquad
+\dot c_N=\dot c_E=0.
 $$
 
-$$
-\dot{v} = \frac{1}{m_v}(-m_u u r + Y_v v + Y_{vv}|v|v)
-$$
+This planar heading projection does not use a full tilted 3D velocity rotation.
+The stage contains no RPM/propulsion model. Put a water-velocity source such as
+[the predictor](water_velocity_predictor.md) before it when no water measurement exists.
 
-with $r$ taken from the current yaw-rate estimate.
-
-Discrete covariance propagation uses Jacobian $F$ and process noise $Q_d = Q \cdot dt$.
-
-Measurement model (when position measurement exists in current tick):
+The transition matrix has $F_{0,2}=F_{1,3}=\Delta t$ in addition to its identity
+diagonal. Covariance propagates as
 
 $$
-z = Hx + v, \quad H =
-\begin{bmatrix}
-1 & 0 & 0 & 0 \\
-0 & 1 & 0 & 0
-\end{bmatrix}
+P^-=FPF^T+Q\Delta t,\qquad Q=\operatorname{diag}(q_p,q_p,q_c,q_c).
 $$
 
-## Input dependencies
+A newly accepted position supplies $z=[N_{meas},E_{meas}]^T$, with
 
-- Position measurements from shared state (`northing`, `easting`) populated by `sample_and_hold`.
-- Yaw from shared attitude state.
-- Yaw rate from shared angular-velocity state.
-- Thruster RPM (`thruster_rpm`) for surge model.
+$$
+H=\begin{bmatrix}1&0&0&0\\0&1&0&0\end{bmatrix},\qquad R=r_pI_2.
+$$
 
-## Outputs written to shared state
+The Kalman innovation/gain update corrects all four states through their
+cross-covariance. Held position is not repeatedly fused.
 
-- `current_velocity_ned.{x,y}` from the EKF current estimate.
-- Optional overwrite of position:
-  - `northing`, `easting` if `override_position_state=true`.
-
-## Practical behavior
-
-- EKF initializes on first available position measurement.
-- If no position measurement is available in a tick, prediction still runs (open-loop update).
-- RPM model includes:
-  - command clamp,
-  - rate limiting.
+Initialization needs a newly accepted finite position, finite horizontal water
+velocity and valid rotation. Subsequent ticks predict without new position if
+water velocity, rotation and the time interval remain valid. There is no water-age
+check here; held water velocity can keep driving prediction. Missing inputs skip
+this stage and preserve upstream output fields.
 
 ## Parameters
 
-All parameters are under `plugins.current_estimator.*`.
+Prefix: `plugins.current_estimator.`. Values below are code defaults. Use finite
+positive noise/covariance values; process noise is variance growth per second.
 
-Noise and covariance:
+| Parameter | Default | Meaning |
+| --- | ---: | --- |
+| `process_noise_pos` | 0.1 | Position variance growth, m²/s. |
+| `process_noise_current` | 0.01 | Current-velocity variance growth, (m/s)²/s. |
+| `measurement_noise_pos` | 1.0 | Position measurement variance, m². |
+| `init_cov_pos` | 25.0 | Initial position variance, m². |
+| `init_cov_current` | 1.0 | Initial current variance, (m/s)². |
+| `init_current_speed` | 0.0 | Initial current magnitude, m/s. |
+| `init_current_direction` | 0.0 | Flow direction, degrees clockwise from north. |
 
-- `process_noise_pos`
-- `process_noise_current`
-- `measurement_noise_pos`
-- `init_cov_pos`
-- `init_cov_current`
-- `init_current_x`
-- `init_current_y`
-- `override_position_state`
+Older entries such as `override_position_state`, `init_current_x`, `init_current_y`
+and propulsion parameters under this stage are not read. Published position is
+always left unchanged.
 
-Surge model and propulsion constants:
+## Output and tuning
 
-- `rpm_min`, `rpm_max`, `rpm_rate_limit`
-- `rho`, `prop_pitch`, `prop_diameter`, `k_t_bp`
-- `m_u`, `m_uv`, `m_v`
-- `x_u`, `x_uu`
-- `Y_v`, `Y_vv`
+The stage sets `current_velocity_ned` to $(c_N,c_E,0)$.
+`current_estimator/debug` exposes internal position and most recent innovations;
+`gain_correction` contains projection heading in radians, not a gain.
 
-## Runtime tuning service
-
-Service: `current_estimator/tune` (`farol2_nav/srv/TunePositionEkf`)
-
-Request fields:
-
-- `process_noise_pos`
-- `process_noise_current`
-- `measurement_noise_pos`
-
-All values must be positive.
-
-## Assumptions and limitations
-
-- Current is modeled in horizontal plane only.
-- Performance depends strongly on propulsion model calibration.
+`current_estimator/tune` uses `farol2_nav/srv/TuneCurrentEstimator` and replaces the
+three noise values without resetting the estimate. See
+[service semantics](pipeline.md#diagnostics-and-tuning). Model bias and
+water-velocity error can appear as current; calibration and position observability
+limit the result.
