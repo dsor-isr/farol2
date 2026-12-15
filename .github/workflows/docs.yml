@@ -1,8 +1,13 @@
 # Builds the documentation website and publishes it to GitHub Pages.
 #
-#   push to main      -> build (strict) + deploy to https://dsor-isr.github.io/farol2/
-#   pull request      -> build (strict) only, so broken links are caught before merge
-#   manual run        -> build, and deploy when run on main
+#   push to dev       -> build + deploy to https://dsor-isr.github.io/farol2/
+#                        (broken links are reported as warnings, not blocking)
+#   pull request      -> build with --strict, so broken links are caught at review
+#   manual run        -> build, and deploy when run on dev
+#
+# To publish from a different branch (e.g. main), change "dev" in the push trigger
+# and the two `if:` lines, and the allowed branch in
+# Settings -> Environments -> github-pages -> Deployment branches.
 #
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 
@@ -10,7 +15,7 @@ name: Documentation
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
   pull_request:
     branches: [main, dev]
     paths:
@@ -51,16 +56,16 @@ jobs:
         run: pip install -r requirements-docs.txt
 
       - name: Build site
-        run: mkdocs build --strict
+        run: mkdocs build ${{ github.event_name == 'pull_request' && '--strict' || '' }}
 
       - name: Upload site
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -90,5 +90,5 @@ flowchart LR
 Every page except this one is the Markdown that lives next to the code: each
 package's `README.md` and `docs/` folder, and the repository's top-level `docs/`.
 Edit those files (or use the :material-file-edit-outline: button at the top of
-any page) and the site updates when the change reaches `main`. Write ordinary
+any page) and the site updates when the change reaches `dev`. Write ordinary
 relative links; the site build converts them as needed.
