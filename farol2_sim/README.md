@@ -64,9 +64,9 @@ Vehicle-relative names below have prefix `/<vehicle>/`.
 | Subscribe | `allocation/rpm_command` | `farol2_interfaces/msg/ThrusterRPM`: one finite RPM per configured thruster. |
 | Subscribe | `allocation/control_surface_angle` | `farol2_interfaces/msg/ControlSurfaceAngle`: one rudder angle, degrees, in angle mode. |
 | Subscribe | `sim/rudder_cmd` | `std_msgs/msg/Float32`: normalized signed rudder motion request in rate mode. |
-| Publish | `measurement/gnss`, `/imu`, `/altimeter` | `sensor_msgs/msg/NavSatFix`, `Imu`, `Range`, when enabled. |
-| Publish | `measurement/ned_utm`, `/velocity_over_ground`, `/velocity_through_water` | `geometry_msgs/msg/Vector3Stamped`: position encoding or mounted velocity. |
-| Publish | `measurement/depth`, `/thruster_rpm`, `/control_surface_angle` | Shared FAROL2 measurement types; see [interface details](docs/configuration.md#interfaces-and-measurement-limits). |
+| Publish | `sensor/gnss`, `/imu`, `/altimeter` | `sensor_msgs/msg/NavSatFix`, `Imu`, `Range`, when enabled. |
+| Publish | `sensor/ned_utm`, `/velocity_over_ground`, `/velocity_through_water` | `geometry_msgs/msg/Vector3Stamped`: position encoding or mounted velocity. |
+| Publish | `sensor/depth`, `/thruster_rpm`, `/control_surface_angle` | Shared FAROL2 measurement types; see [interface details](docs/configuration.md#interfaces-and-measurement-limits). |
 | Publish | `sim/position`, `/body_velocity`, `/orientation`, `/orientation_rate`, `/body_acceleration`, `/angular_acceleration` | `geometry_msgs/msg/Vector3`: ground truth; angular pose/rate use degrees/degrees/s, angular acceleration rad/s². |
 | Publish | `joint_states`, global `/tf` | `sensor_msgs/msg/JointState` rudder angle in radians; world-to-body transform. |
 | Clock publish | Global `/clock` | `rosgraph_msgs/msg/Clock`: reliable transient-local depth 1. |

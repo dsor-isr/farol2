@@ -210,12 +210,12 @@ class LaunchPolicy(unittest.TestCase):
         self.assertEqual(parameters[-1], {'use_sim_time': True})
         remappings = dict(create_node.call_args.kwargs['remappings'])
         altimeter_topic = ''.join(part.perform(self.context()) for part in remappings['altimeter'])
-        self.assertEqual(altimeter_topic, '/mred0/measurement/altimeter')
+        self.assertEqual(altimeter_topic, '/mred0/sensor/altimeter')
         for name in ('thruster_rpm', 'control_surface_angle'):
             topic = ''.join(part.perform(self.context()) for part in remappings[name])
-            self.assertEqual(topic, '/mred0/measurement/' + name)
+            self.assertEqual(topic, '/mred0/sensor/' + name)
 
-    def test_navigation_and_simulator_measurement_topics_match(self):
+    def test_navigation_and_simulator_sensor_topics_match(self):
         simulator = launch_module('farol2_sim/launch/farol2_sim.launch.py')
         navigation = launch_module('farol2_nav/launch/farol2_nav.launch.py')
         with patch.object(simulator, 'Node', wraps=simulator.Node) as sim_node:
@@ -229,6 +229,7 @@ class LaunchPolicy(unittest.TestCase):
                      'depth', 'altimeter', 'thruster_rpm', 'control_surface_angle'):
             sim_topic = ''.join(part.perform(self.context()) for part in sim_remaps[name])
             nav_topic = ''.join(part.perform(self.context()) for part in nav_remaps[name])
+            self.assertEqual(sim_topic, '/mred0/sensor/' + name)
             self.assertEqual(sim_topic, nav_topic)
 
 

@@ -80,17 +80,17 @@ def generate_launch_description():
     parameters=params,
     remappings=[
       # Subscribers
-      ('imu', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/imu')]),
-      ('gnss', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/gnss')]),
-      ('ned_utm', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/ned_utm')]),
-      ('velocity_over_ground', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/velocity_over_ground')]),
-      ('velocity_through_water', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/velocity_through_water')]),
-      ('current_velocity', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/current_velocity')]),
-      ('depth', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/depth')]),
-      ('altimeter', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/altimeter')]),
-      ('altitude', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/altitude')]),
-      ('control_surface_angle', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/control_surface_angle')]),
-      ('thruster_rpm', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/measurement/thruster_rpm')]),
+      ('imu', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/imu')]),
+      ('gnss', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/gnss')]),
+      ('ned_utm', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/ned_utm')]),
+      ('velocity_over_ground', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/velocity_over_ground')]),
+      ('velocity_through_water', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/velocity_through_water')]),
+      ('current_velocity', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/current_velocity')]),
+      ('depth', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/depth')]),
+      ('altimeter', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/altimeter')]),
+      ('altitude', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/altitude')]),
+      ('control_surface_angle', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/control_surface_angle')]),
+      ('thruster_rpm', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/sensor/thruster_rpm')]),
       # Publishers
       ('state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
       ##############################################################################################################################

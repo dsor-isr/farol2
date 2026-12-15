@@ -62,7 +62,7 @@ ROS_DOMAIN_ID=41 ros2 launch farol2_bringup start_farol2.launch.py \
   vehicle_name:=myellow vehicle_id:=0 use_sim_time:=true cpf:=false
 ```
 
-The external integration must publish measurements under `/myellow0/measurement/`
+The external integration must publish measurements under `/myellow0/sensor/`
 and consume the corresponding actuator commands. This entry point does not
 check clock readiness; arrange that in the external system. See each package's
 interfaces for message types and conventions.

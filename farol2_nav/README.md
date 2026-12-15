@@ -79,14 +79,14 @@ Subscriptions exist only when their selector is in `measurements`.
 
 | Selector | Subscribed topic | Type / meaning |
 | --- | --- | --- |
-| `imu` | `measurement/imu` | `sensor_msgs/msg/Imu`: NED-referenced orientation and sensor angular velocity, rad/s. |
-| `gnss` | `measurement/gnss` | `sensor_msgs/msg/NavSatFix`: geographic position. |
-| `utm_ned` | `measurement/ned_utm` | `geometry_msgs/msg/Vector3Stamped`: x=northing, y=easting, z=UTM zone. |
-| `velocity_over_ground`, `velocity_through_water` | `measurement/<selector>` | `geometry_msgs/msg/Vector3Stamped`: sensor-origin velocity in sensor axes, m/s. |
-| `depth` | `measurement/depth` | `farol2_interfaces/msg/Depth`: sensor depth, metres positive down. |
-| `altimeter` | `measurement/altimeter` | `sensor_msgs/msg/Range`: bottom range, metres. |
-| `thruster_rpm` | `measurement/thruster_rpm` | `farol2_interfaces/msg/ThrusterRPM`: measured shaft RPM. |
-| `control_surface_angle` | `measurement/control_surface_angle` | `farol2_interfaces/msg/ControlSurfaceAngle`: measured angles, degrees. |
+| `imu` | `sensor/imu` | `sensor_msgs/msg/Imu`: NED-referenced orientation and sensor angular velocity, rad/s. |
+| `gnss` | `sensor/gnss` | `sensor_msgs/msg/NavSatFix`: geographic position. |
+| `utm_ned` | `sensor/ned_utm` | `geometry_msgs/msg/Vector3Stamped`: x=northing, y=easting, z=UTM zone. |
+| `velocity_over_ground`, `velocity_through_water` | `sensor/<selector>` | `geometry_msgs/msg/Vector3Stamped`: sensor-origin velocity in sensor axes, m/s. |
+| `depth` | `sensor/depth` | `farol2_interfaces/msg/Depth`: sensor depth, metres positive down. |
+| `altimeter` | `sensor/altimeter` | `sensor_msgs/msg/Range`: bottom range, metres. |
+| `thruster_rpm` | `sensor/thruster_rpm` | `farol2_interfaces/msg/ThrusterRPM`: measured shaft RPM. |
+| `control_surface_angle` | `sensor/control_surface_angle` | `farol2_interfaces/msg/ControlSurfaceAngle`: measured angles, degrees. |
 
 Final `nav/filter/state` and intermediate `nav/<stage>/state` topics use
 `farol2_interfaces/msg/NavigationState`. Intermediate output excludes the last

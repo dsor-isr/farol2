@@ -73,7 +73,7 @@ angular rad/s²); orientation rate is p/q/r, not Euler derivatives. Sensor IMU
 acceleration is specific force with gravity and mounting-offset terms, without
 additional accelerometer noise. Sensor timestamps use the current ROS clock.
 
-`measurement/depth` uses `farol2_interfaces/msg/Depth`; its uncertainty field
+`sensor/depth` uses `farol2_interfaces/msg/Depth`; its uncertainty field
 currently contains configured standard deviation, despite being named variance.
 IMU covariance arrays remain zero. DVL uses standard Vector3Stamped, with no beam,
 validity/covariance or dropout model; it does not publish shared Dvl messages.

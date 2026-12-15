@@ -45,7 +45,7 @@ fresh aggregate timestamp as a new sample of every field. See
 
 ### Depth
 
-`measurement/depth` uses `Depth` with a measurement `header`, `depth` in metres
+`sensor/depth` uses `Depth` with a measurement `header`, `depth` in metres
 positive down from the water surface, and `depth_variance` for uncertainty.
 `header.frame_id` identifies the depth sensor. Navigation uses its mounting
 transform and attitude to compensate depth to the body origin.
@@ -60,7 +60,7 @@ field. Check the producer before using it as a variance.
 `rpm` is a signed RPM array in the configured thruster order. Allocation publishes
 commands on `allocation/rpm_command`; inner loop publishes there during open-loop
 propulsion. The simulator publishes actual actuator feedback on
-`measurement/thruster_rpm`. Command and feedback can differ because of actuator
+`sensor/thruster_rpm`. Command and feedback can differ because of actuator
 dynamics.
 
 The message has a `header` but no actuator IDs, limits or validity flags. Match
@@ -71,7 +71,7 @@ do not infer the order from TF traversal or a header frame.
 
 `angle` is an array in degrees, following the configured surface order. Allocation
 publishes commands on `allocation/control_surface_angle`; the simulator reports
-feedback on `measurement/control_surface_angle`. The current thrust/rudder
+feedback on `sensor/control_surface_angle`. The current thrust/rudder
 allocator commands one rudder. Positive angle follows the configured rudder's
 physical convention; it is not an angle in radians for TF joint states.
 
@@ -133,11 +133,11 @@ range or velocity is not proof of a valid measurement.
 #### Navigation integration
 
 The current navigation node consumes
-`/<vehicle>/measurement/velocity_over_ground` as
+`/<vehicle>/sensor/velocity_over_ground` as
 `geometry_msgs/msg/Vector3Stamped`; it does not subscribe to `Dvl`. A detailed-DVL
 publisher therefore needs a valid velocity-vector output or an adapter for that
 navigation input. A conventional detailed topic is
-`/<vehicle>/measurement/dvl`; the external publisher chooses whether to provide it.
+`/<vehicle>/sensor/dvl`; the external publisher chooses whether to provide it.
 
 FAROL2's own vehicle simulator currently publishes standard velocity vectors,
 with configurable bottom/water tracking and output frame. It does not publish

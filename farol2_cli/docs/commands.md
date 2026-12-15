@@ -95,7 +95,7 @@ farol bag info survey_bag
 farol bag topics survey_bag
 farol bag play survey_bag --rate 2
 farol bag crop -a survey_bag 10 20
-farol bag crop -o excerpt survey_bag 10 20 '/magicelectric0/measurement/*'
+farol bag crop -o excerpt survey_bag 10 20 '/magicelectric0/sensor/*'
 ```
 
 Crop options **must precede the input bag path**:
