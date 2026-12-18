@@ -33,16 +33,18 @@ See [integration and configuration](docs/configuration.md).
 ## Configuration
 
 The complete commented [config/sim.yaml](config/sim.yaml) is a fictional vehicle
-and world reference. Copy the vehicle block into
-`farol2_bringup/config/<vehicle>/<profile>/sim.yaml` and replace its model,
-geometry and sensor settings. The package template is not loaded automatically.
-Shared environment/clock values belong in `farol2_bringup/config/simple_world.yaml`.
-Loading order is vehicle default, selected profile, shared world, then enforced
-`use_sim_time=true`; world environment overrides per-vehicle values.
+reference. Copy it into `farol2_bringup/config/<vehicle>/<profile>/sim.yaml` and
+replace its model, geometry and sensor settings. The package template is not
+loaded automatically. Loading order is vehicle default, selected profile, then
+the launch arguments (world origin, current, start pose) and `use_sim_time=true`.
+
+[worlds/](worlds/) holds the simulation worlds, one file each with the world
+frame's geographic origin. They mirror Isaac Sim's worlds: `lisbon.expo` has the
+origin of `dsor.worlds.lisbon.expo`.
 
 | Group | Meaning |
 | --- | --- |
-| `node_frequency`, `initial_state.*` | Integer physics rate (1–1,000,000 Hz), initial NED position, body velocity, orientation and body rates. Initial angles/rates use radians. |
+| `node_frequency`, `initial_state.*` | Integer physics rate (1–1,000,000 Hz), initial NED position, body velocity, orientation and body rates. Initial angles/rates use radians. The launch arguments `initial_position` and `initial_yaw` (degrees) override the start pose. |
 | `vehicle.mass`, inertia/added-mass/damping tensors | Physical mass, inertia and hydrodynamic resistance. Damping uses positive resistance coefficients. |
 | `vehicle.active_dofs`, `vehicle.restoring.*` | Active body components and buoyancy/near-surface approximation. |
 | `vehicle.actuators.*` | Ordered thruster TF frames, force law, RPM limits, deadzone, delay, pole and optional fixed RPM. |
@@ -53,7 +55,7 @@ Loading order is vehicle default, selected profile, shared world, then enforced
 
 Settings are startup-only. The template and [configuration reference](docs/configuration.md)
 explain units, matrix shapes, conditional parameters and model limits.
-Whole-stack startup is centralized in the [system guide](../docs/system-bringup.md).
+Whole-stack startup is centralized in the [running guide](../docs/running.md).
 
 ## ROS interfaces
 

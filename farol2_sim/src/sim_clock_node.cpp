@@ -48,7 +48,7 @@ void SimClock::initialiseTimers()
 void SimClock::timerCallback()
 {
   // Discovery is asynchronous: also detect a second clock started concurrently
-  // after start_simple_world.launch.py's initial ownership check.
+  // after start_world.launch.py's initial ownership check.
   if (count_publishers("/clock") > 1) {
     throw std::runtime_error("Multiple /clock publishers in this DDS domain. Use one world per ROS_DOMAIN_ID.");
   }

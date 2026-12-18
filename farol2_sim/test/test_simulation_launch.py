@@ -20,16 +20,30 @@ from farol2_sim import simulation_launch_utils as simulation
 ROOT = Path(__file__).resolve().parents[2]
 
 
+WORLDS = ROOT / 'farol2_sim' / 'worlds'
+
+
 def setUpModule():
-    global log_directory, log_environment
+    global log_directory, log_environment, worlds
     log_directory = tempfile.TemporaryDirectory(prefix='farol2-launch-tests-')
     log_environment = patch.dict(os.environ, {'ROS_LOG_DIR': log_directory.name})
     log_environment.start()
+    # The worlds of this source tree, whether or not farol2_sim is installed.
+    worlds = patch.object(simulation, 'worlds_directory', return_value=WORLDS)
+    worlds.start()
 
 
 def tearDownModule():
+    worlds.stop()
     log_environment.stop()
     log_directory.cleanup()
+
+
+def parameter_file(path):
+    """The vehicle_sim parameters of a file written by node_parameter_file."""
+    parameters = yaml.safe_load(Path(path).read_text())['/**']['vehicle_sim']['ros__parameters']
+    os.remove(path)
+    return parameters
 
 
 def launch_module(relative_path):
@@ -137,7 +151,9 @@ class LaunchPolicy(unittest.TestCase):
         context = LaunchContext()
         context.launch_configurations.update(
             ros_domain_id=domain, clock_timeout='0.2', vehicle_name='mred',
-            vehicle_id='0', config_to_use='default', world_config='/tmp/custom-world.yaml')
+            vehicle_id='0', config_to_use='default', world='lisbon.expo',
+            current_speed='0.0', current_angle='0.0', speedup='1.0',
+            initial_position='', initial_yaw='')
         for action in simulation.configure_domain(context):
             action.execute(context)
         return context
@@ -154,15 +170,45 @@ class LaunchPolicy(unittest.TestCase):
         self.assertEqual(second.environment['ROS_DOMAIN_ID'], '42')
 
     def test_world_defaults_to_zero_and_checks_ownership(self):
-        module = launch_module('farol2_bringup/launch/start_simple_world.launch.py')
+        module = launch_module('farol2_bringup/launch/start_world.launch.py')
         description = module.generate_launch_description()
-        domain = next(action for action in description.entities
-                      if isinstance(action, DeclareLaunchArgument) and action.name == 'ros_domain_id')
-        self.assertEqual(''.join(item.perform(LaunchContext()) for item in domain.default_value), '0')
-        with patch.object(module, 'ensure_clock_unowned') as check:
-            actions = module._start_world(self.context())
+        defaults = {action.name: ''.join(item.perform(LaunchContext()) for item in action.default_value)
+                    for action in description.entities if isinstance(action, DeclareLaunchArgument)}
+        self.assertEqual(defaults, {'ros_domain_id': '0', 'world': 'lisbon.belem', 'speedup': '1.0'})
+        context = self.context()
+        context.launch_configurations['speedup'] = '2'
+        with patch.object(module, 'ensure_clock_unowned') as check, \
+                patch.object(module, 'Node', wraps=module.Node) as create_node:
+            actions = module._start_world(context)
         check.assert_called_once_with('41')
-        self.assertEqual(len(actions), 1)
+        self.assertEqual(len(actions), 2)  # A log line naming the world, and the clock.
+        self.assertEqual(create_node.call_args.kwargs['parameters'], [{'use_sim_time': False, 'speedup': 2.0}])
+
+    def test_world_arguments_are_checked_before_taking_the_domain(self):
+        module = launch_module('farol2_bringup/launch/start_world.launch.py')
+        for name, value, message in [('world', 'atlantis', "no world 'atlantis'; worlds: lisbon.belem, lisbon.expo"),
+                                     ('speedup', '0', 'speedup must be a positive number'),
+                                     ('speedup', 'fast', 'speedup must be a positive number')]:
+            context = self.context()
+            context.launch_configurations[name] = value
+            with self.subTest(**{name: value}), \
+                    patch.object(module, 'ensure_clock_unowned') as check, \
+                    self.assertRaisesRegex(RuntimeError, message):
+                module._start_world(context)
+            check.assert_not_called()
+
+    def test_shipped_worlds(self):
+        self.assertEqual(simulation.world_names(), ['lisbon.belem', 'lisbon.expo'])
+        # Mirrors Isaac Sim's dsor.worlds.lisbon.expo (its farol:geoOrigin).
+        self.assertEqual(simulation.load_world('lisbon.expo'),
+                         {'origin': {'latitude': 38.765789, 'longitude': -9.092832, 'altitude': 0.0}})
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'bad.yaml').write_text('origin: [38.7, -9.1]\ncurrent: 1\n')
+            with self.assertRaisesRegex(RuntimeError, 'a world has only an origin'):
+                simulation.load_world('bad', directory)
+            Path(directory, 'far.yaml').write_text('origin: [91, 0]\n')
+            with self.assertRaisesRegex(RuntimeError, 'latitude must be in -90..90'):
+                simulation.load_world('far', directory)
 
     def test_vehicle_stack_waits_and_uses_simulation_time(self):
         module = launch_module('farol2_bringup/launch/start_vehicle_sim.launch.py')
@@ -173,8 +219,9 @@ class LaunchPolicy(unittest.TestCase):
         arguments = dict(actions[-1].launch_arguments)
         self.assertEqual(arguments['use_sim_time'], 'true')
         self.assertEqual(dict(actions[-2].launch_arguments)['ros_domain_id'], '41')
-        world = dict(actions[-2].launch_arguments)['world_config']
-        self.assertEqual(world.perform(self.context()), '/tmp/custom-world.yaml')
+        simulator = dict(actions[-2].launch_arguments)
+        for name, value in (('world', 'lisbon.expo'), ('current_speed', '0.0'), ('current_angle', '0.0')):
+            self.assertEqual(simulator[name].perform(self.context()), value)
 
     def test_missing_clock_prevents_entire_vehicle_stack(self):
         module = launch_module('farol2_bringup/launch/start_vehicle_sim.launch.py')
@@ -196,17 +243,69 @@ class LaunchPolicy(unittest.TestCase):
         module = launch_module('farol2_sim/launch/farol2_sim.launch.py')
         with patch.object(module, 'wait_for_clock', side_effect=RuntimeError('No world')):
             with self.assertRaisesRegex(RuntimeError, 'No world'):
-                module._start_simulator(self.context(), object())
+                module._start_simulator(self.context())
         node = object()
-        with patch.object(module, 'wait_for_clock'):
-            self.assertEqual(module._start_simulator(self.context(), node), [node])
+        with patch.object(module, 'wait_for_clock'), \
+                patch.object(module, '_vehicle_sim_node', return_value=node) as create:
+            self.assertEqual(module._start_simulator(self.context()), [node])
+        [path] = create.call_args.args[0]
+        # Without a start pose, only the world and the current.
+        self.assertEqual(parameter_file(path), {'environment': {
+            'origin': {'latitude': 38.765789, 'longitude': -9.092832, 'altitude': 0.0},
+            'current': {'speed': 0.0, 'angle': 0.0}}})
 
-    def test_standalone_simulator_loads_world_after_vehicle_parameters(self):
+    def test_start_pose_arguments_override_the_vehicle_config(self):
+        module = launch_module('farol2_sim/launch/farol2_sim.launch.py')
+        context = self.context()
+        context.launch_configurations.update(initial_position='[1, -2.5, 0.5]', initial_yaw='90',
+                                             current_speed='0.3', current_angle='45')
+        with patch.object(module, 'wait_for_clock'), \
+                patch.object(module, 'Node', wraps=module.Node) as create_node:
+            module._start_simulator(context)
+        parameters = create_node.call_args.kwargs['parameters']
+        # A node-specific block, like the vehicle files', loaded after them so
+        # it overrides them.
+        overrides = parameter_file(parameters[-2])
+        state = overrides['initial_state']
+        self.assertEqual(state['position'], [1.0, -2.5, 0.5])
+        self.assertEqual(state['orientation'][:2], [0.0, 0.0])
+        self.assertAlmostEqual(state['orientation'][2], math.pi / 2)
+        self.assertEqual(overrides['environment']['current'], {'speed': 0.3, 'angle': 45.0})
+        self.assertEqual(parameters[-1], {'use_sim_time': True})
+
+    def test_arguments_are_checked_before_waiting_for_the_clock(self):
+        module = launch_module('farol2_sim/launch/farol2_sim.launch.py')
+        for name, value, message in [('initial_position', '[1, 2]', 'initial_position'),
+                                     ('initial_position', '1, 2, x', 'initial_position'),
+                                     ('initial_yaw', 'north', 'initial_yaw'),
+                                     ('initial_yaw', 'nan', 'initial_yaw'),
+                                     ('world', 'atlantis', "no world 'atlantis'"),
+                                     ('current_speed', '-1', 'current_speed must not be negative'),
+                                     ('current_angle', 'east', 'current_angle must be a number')]:
+            context = self.context()
+            context.launch_configurations[name] = value
+            with self.subTest(**{name: value}), \
+                    patch.object(module, 'wait_for_clock') as wait, \
+                    self.assertRaisesRegex(RuntimeError, message):
+                module._start_simulator(context)
+            wait.assert_not_called()
+
+    def test_vehicle_launcher_passes_the_start_pose_to_the_simulator(self):
+        module = launch_module('farol2_bringup/launch/start_vehicle_sim.launch.py')
+        context = self.context()
+        context.launch_configurations.update(initial_position='[0, 3, 0]', initial_yaw='45')
+        with patch.object(module, 'wait_for_clock'):
+            actions = module._launch(context)
+        arguments = dict(actions[-2].launch_arguments)
+        self.assertEqual(arguments['initial_position'].perform(context), '[0, 3, 0]')
+        self.assertEqual(arguments['initial_yaw'].perform(context), '45')
+
+    def test_standalone_simulator_loads_overrides_after_vehicle_parameters(self):
         module = launch_module('farol2_sim/launch/farol2_sim.launch.py')
         with patch.object(module, 'Node', wraps=module.Node) as create_node:
-            module.generate_launch_description()
+            module._vehicle_sim_node(['/tmp/overrides.yaml'])
         parameters = create_node.call_args.kwargs['parameters']
-        self.assertEqual(parameters[-2].perform(self.context()), '/tmp/custom-world.yaml')
+        self.assertEqual(parameters[-2], '/tmp/overrides.yaml')
         self.assertEqual(parameters[-1], {'use_sim_time': True})
         remappings = dict(create_node.call_args.kwargs['remappings'])
         altimeter_topic = ''.join(part.perform(self.context()) for part in remappings['altimeter'])
@@ -219,7 +318,7 @@ class LaunchPolicy(unittest.TestCase):
         simulator = launch_module('farol2_sim/launch/farol2_sim.launch.py')
         navigation = launch_module('farol2_nav/launch/farol2_nav.launch.py')
         with patch.object(simulator, 'Node', wraps=simulator.Node) as sim_node:
-            simulator.generate_launch_description()
+            simulator._vehicle_sim_node()
         with patch.object(navigation, 'Node', wraps=navigation.Node) as nav_node:
             navigation.generate_launch_description()
         self.assertEqual(nav_node.call_args.kwargs['name'], 'navigation_filter')

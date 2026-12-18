@@ -41,9 +41,10 @@ flow-dependent force model, even though it uses the same vehicle dynamics core.
 
 ### Status
 
-- `start_simple_world.launch.py` owns the single clock for a selected DDS domain (default 0).
-- Clock and environment settings live in `farol2_bringup/config/simple_world.yaml`,
-  outside vehicle configuration. Each vehicle loads that world file for now.
+- `start_world.launch.py` owns the single clock for a selected DDS domain (default 0).
+- Worlds (`farol2_sim/worlds/<name>.yaml`) hold the geographic origin, outside
+  vehicle configuration; the current is a launch argument. Each vehicle joins a
+  world by name.
 - Vehicle launch sets the domain before discovery and starts the stack with
   simulation time enabled, after receiving advancing clock messages.
 - Standalone simulator launch has the same clock readiness check.

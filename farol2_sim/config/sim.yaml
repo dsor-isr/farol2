@@ -2,8 +2,9 @@
 # currently supported sensor. These numbers are illustrative, not calibrated.
 # Copy the vehicle_sim section to your vehicle's bringup sim.yaml and replace
 # the parameters and frame names to match its model and description.
-# Whole-stack startup: repository docs/system-bringup.md. Shared world settings
-# below normally live in farol2_bringup/config/simple_world.yaml.
+# Whole-stack startup: repository docs/running.md. The world (geographic
+# origin, farol2_sim/worlds/), current and clock speed are launch arguments,
+# not vehicle settings.
 #
 # Conventions: NED navigation frame; body X forward, Y starboard, Z down.
 # SI units unless stated otherwise. Model velocities are THROUGH WATER;
@@ -11,8 +12,6 @@
 # Arrays use floating-point values except active_dofs (integer indices).
 
 /**/vehicle_sim:
-# Shared settings belong in farol2_bringup/config/simple_world.yaml.
-# Launch the world separately and load the same world_config for the vehicle.
   ros__parameters:
     use_sim_time: true
     node_frequency: 100   # Physics/actuator updates per simulated second.
@@ -30,19 +29,11 @@
       orientation: [0.0, 0.0, 0.0]       # [roll, pitch, yaw], rad.
       orientation_rate: [0.0, 0.0, 0.0]  # Body [p, q, r], rad/s, not RPY derivatives.
 
-    # World values below are illustrative. In normal bringup, world_config
-    # loads after vehicle/profile settings and overrides these values.
-    environment:
-      fluid_density: 1025.0 # kg/m^3, positive.
-      gravity: 9.8          # m/s^2, positive; code default 9.8.
-      water_surface_z: 0.0 # Local NED-down surface coordinate [m].
-      origin:
-        latitude: 38.690323 # Geographic origin [degrees], -90..90.
-        longitude: -9.211736 # Geographic origin [degrees], -180..180.
-        altitude: 0.0      # Origin WGS84 altitude [m].
-      current:
-        speed: 0.0         # Uniform horizontal current [m/s], nonnegative.
-        angle: 0.0         # Flow direction [degrees clockwise from north].
+    # environment.* is not vehicle configuration. The world launch argument
+    # sets environment.origin (from farol2_sim/worlds/<world>.yaml), and
+    # current_speed / current_angle set environment.current. fluid_density
+    # (1028 kg/m^3), gravity (9.8 m/s^2) and water_surface_z (0 m) default to
+    # sea water.
 
     vehicle:
       mass: 100.0  # kg.
@@ -190,11 +181,3 @@
         velocity_noise:
           bias: [0.0, 0.0, 0.0]  # Sensor axes, m/s.
           standard_deviation: [0.0, 0.0, 0.0]
-
-# Shared clock reference. In normal use this block lives in simple_world.yaml;
-# one clock belongs to each DDS domain. It must use wall time, not its own /clock.
-/world/sim_clock:
-  ros__parameters:
-    use_sim_time: false
-    node_frequency: 100 # Positive integer ticks per simulated second (code default).
-    speedup: 1.0        # Positive simulated seconds per wall second (code default).

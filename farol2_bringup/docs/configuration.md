@@ -1,7 +1,7 @@
 # Bringup configuration and launch reference
 
 See the [package README](../README.md) for the stack overview and the
-[system guide](../../docs/system-bringup.md) for startup workflows.
+[running guide](../../docs/running.md) for startup workflows.
 
 ## Vehicle identity
 
@@ -28,10 +28,9 @@ The meanings and common defaults are in the [README](../README.md#configuration)
 | Launch file | Accepted arguments |
 | --- | --- |
 | `start_farol2.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `use_sim_time`, `cpf`, `cpf_fleet` |
-| `start_vehicle_sim.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `cpf`, `cpf_fleet`, `ros_domain_id`, `world_config`, `clock_timeout` |
+| `start_vehicle_sim.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `cpf`, `cpf_fleet`, `ros_domain_id`, `world`, `current_speed`, `current_angle`, `clock_timeout`, `initial_position`, `initial_yaw` |
 | `start_vehicle_real.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `cpf`, `cpf_fleet` |
-| `start_simple_world.launch.py` | `ros_domain_id`, `world_config` |
-| `start_three_medusas_cpf.launch.py` | `config_to_use`, `cpf_fleet`, `ros_domain_id`, `world_config`, `clock_timeout`; CPF is always included. |
+| `start_world.launch.py` | `ros_domain_id`, `world`, `speedup` |
 
 The core stack includes navigation, allocation, inner loops, waypoint, path
 following, planning, and the description publisher. CPF has an explicit
@@ -59,7 +58,7 @@ several IDs. Later parameter sources override earlier matching values.
 | `inner_loop.yaml` | `inner_loop` | Default, then selected profile file. |
 | `waypoint.yaml` | `waypoint` | Default only. |
 | `path_following.yaml` | `path_following` | Default, then selected profile file. |
-| `planning.yaml` | `paths`, `console_parser`, optionally `vertical_manager` | Default only; the vertical manager's package defaults are loaded first. |
+| `planning.yaml` | `paths`, `console_parser`, `vertical_manager` | Default only. |
 | `sim.yaml` | `vehicle_sim` | Default, selected profile, shared world YAML, then `use_sim_time=true`. |
 | `cpf.yaml` | `cpf` | Required default, optional selected profile, then launch-provided ID and clock choice. |
 
@@ -80,36 +79,14 @@ CPF defaults exist for `mred`, `myellow`, and `mblack`. Other supplied vehicles
 need a CPF configuration or `cpf=false`. Starting CPF's process does not start
 cooperation: its Start service and path-following mission are separate operations.
 
-## Shared world file
+## Simulation worlds
 
-[config/simple_world.yaml](../config/simple_world.yaml) contains two node blocks:
-the world clock and wildcard-matched vehicle simulators. A world currently has no
-environment-server node. Each simulator reads its own copy of this file; keep
-`world_config` consistent across all participants.
-
-For `/world/sim_clock`:
-
-| Parameter | Supplied value | Meaning |
-| --- | --- | --- |
-| `node_frequency` | `100` | Positive integer clock ticks per simulated second. Each tick advances time by roughly `1/frequency` seconds. |
-| `speedup` | `1.0` | Positive, finite simulated seconds per wall second. The wall publication rate is frequency × speedup, subject to timer scheduling. |
-| `use_sim_time` | false | The clock is driven by wall time; the world launcher forces false after YAML. |
-
-For each `vehicle_sim`, parameters have the `environment.` prefix:
-
-| Parameter suffix | Supplied value | Meaning |
-| --- | --- | --- |
-| `fluid_density` | `1028.0` | Positive fluid density, kg/m³. |
-| `gravity` | `9.8` | Positive gravitational acceleration, m/s². |
-| `origin.latitude`, `origin.longitude` | `38.690323`, `-9.211736` | Geographic origin in degrees; latitude −90 to 90, longitude −180 to 180. |
-| `origin.altitude` | `0.0` | Geographic altitude in metres at local NED z=0. |
-| `water_surface_z` | `0.0` | Surface coordinate in local NED metres, positive down. |
-| `current.speed` | `0.0` | Nonnegative horizontal current speed, m/s. |
-| `current.angle` | `0.0` | Degrees clockwise from north, toward the flow direction; 90° flows east. |
-
-Vehicle initial positions are local NED coordinates relative to this origin.
-Physics and sensor settings remain in each vehicle's `sim.yaml`. These file
-settings are read at node startup; editing YAML does not update running nodes.
+A simulated vehicle joins a world by name (`world`), whose origin is in
+[farol2_sim/worlds](../../farol2_sim/worlds/); see the
+[simulator configuration](../../farol2_sim/docs/configuration.md#sensors-noise-and-world).
+Vehicle initial positions are local NED coordinates from that origin. Physics
+and sensor settings remain in each vehicle's `sim.yaml`. These file settings are
+read at node startup; editing YAML does not update running nodes.
 
 ## Bag recording
 

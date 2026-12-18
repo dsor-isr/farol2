@@ -3,37 +3,29 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, TextSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
-from farol2_sim.simulation_launch_utils import configure_domain, wait_for_clock
+from farol2_sim.simulation_launch_utils import (
+  DEFAULT_WORLD, configure_domain, current_parameters, initial_state_overrides, load_world,
+  node_parameter_file, wait_for_clock)
 
 
-def _start_simulator(context, node):
-  wait_for_clock(context.environment['ROS_DOMAIN_ID'], LaunchConfiguration('clock_timeout').perform(context))
-  return [node]
+def _start_simulator(context):
+  def argument(name):
+    return LaunchConfiguration(name).perform(context)
+
+  # The world (its origin), the current and the start pose, checked before
+  # waiting for the clock.
+  parameters = {'environment': {
+    **load_world(argument('world')),
+    'current': current_parameters(argument('current_speed'), argument('current_angle')),
+  }}
+  initial_state = initial_state_overrides(argument('initial_position'), argument('initial_yaw'))
+  if initial_state:
+    parameters['initial_state'] = initial_state
+  wait_for_clock(context.environment['ROS_DOMAIN_ID'], argument('clock_timeout'))
+  return [_vehicle_sim_node([node_parameter_file('vehicle_sim', parameters)])]
 
 
-def generate_launch_description():
-
-  ####################
-  # Launch arguments #
-  ####################
-  vehicle_id_arg = DeclareLaunchArgument(
-    'vehicle_id',
-    default_value='0',
-    description='Vehicle ID'
-  )
-
-  vehicle_name_arg = DeclareLaunchArgument(
-    'vehicle_name',
-    default_value='vehicle',
-    description='Vehicle name'
-  )
-
-  config_to_use = DeclareLaunchArgument(
-    'config_to_use',
-    default_value='default',
-    description='Config folder to use.'
-  )
-
+def _vehicle_sim_node(overrides=()):
   vehicle_ns = PythonExpression(["'", LaunchConfiguration('vehicle_name'), "' + '", LaunchConfiguration('vehicle_id'), "'"])
 
   ##############################################################
@@ -58,8 +50,8 @@ def generate_launch_description():
       LaunchConfiguration('vehicle_name'), LaunchConfiguration('config_to_use'), 'sim.yaml'
     ]),
 
-    # Shared world environment takes precedence over any old per-vehicle values.
-    LaunchConfiguration('world_config'),
+    # World, current and start pose from the launch arguments.
+    *overrides,
 
     {'use_sim_time': True},
   ]
@@ -68,7 +60,7 @@ def generate_launch_description():
   # Nodes to launch #
   ###################
   
-  vehicle_sim_node = Node(
+  return Node(
     package='farol2_sim',
     namespace=[vehicle_ns, '/sim'],
     executable='vehicle_sim',
@@ -100,6 +92,30 @@ def generate_launch_description():
     ]
   )
 
+
+def generate_launch_description():
+
+  ####################
+  # Launch arguments #
+  ####################
+  vehicle_id_arg = DeclareLaunchArgument(
+    'vehicle_id',
+    default_value='0',
+    description='Vehicle ID'
+  )
+
+  vehicle_name_arg = DeclareLaunchArgument(
+    'vehicle_name',
+    default_value='vehicle',
+    description='Vehicle name'
+  )
+
+  config_to_use = DeclareLaunchArgument(
+    'config_to_use',
+    default_value='default',
+    description='Config folder to use.'
+  )
+
   ######################################################
   # Return launch description with arguments and nodes #
   ######################################################
@@ -107,15 +123,21 @@ def generate_launch_description():
     vehicle_id_arg,
     vehicle_name_arg,
     config_to_use,
-    DeclareLaunchArgument('world_config',
-      default_value=PathJoinSubstitution([
-        FindPackageShare('farol2_bringup'), 'config', 'simple_world.yaml']),
-      description='Shared world YAML; use the same file as the world launcher.'),
+    DeclareLaunchArgument('world', default_value=DEFAULT_WORLD,
+      description='World to join: farol2_sim/worlds/<world>.yaml; use the same as the world launcher.'),
+    DeclareLaunchArgument('current_speed', default_value='0.0',
+      description='Water current in m/s; use the same for every vehicle of a world.'),
+    DeclareLaunchArgument('current_angle', default_value='0.0',
+      description='Direction the current flows toward, degrees clockwise from north.'),
     DeclareLaunchArgument('ros_domain_id',
       default_value='0',
       description='DDS domain of the world to join.'),
     DeclareLaunchArgument('clock_timeout', default_value='5.0',
       description='Wall seconds to wait for advancing /clock.'),
+    DeclareLaunchArgument('initial_position', default_value='',
+      description='Start position [north, east, down] in m; empty keeps the vehicle config.'),
+    DeclareLaunchArgument('initial_yaw', default_value='',
+      description='Start heading in degrees clockwise from north, level; empty keeps the vehicle config.'),
     OpaqueFunction(function=configure_domain),
-    OpaqueFunction(function=_start_simulator, kwargs={'node': vehicle_sim_node}),
+    OpaqueFunction(function=_start_simulator),
   ])

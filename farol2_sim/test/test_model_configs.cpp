@@ -25,11 +25,6 @@ public:
     if (!data_ || !rcl_parse_yaml_file(file.c_str(), data_.get())) {
       throw std::runtime_error("Cannot parse " + file);
     }
-    const std::string world = std::string(FAROL2_SOURCE_ROOT) +
-      "/farol2_bringup/config/simple_world.yaml";
-    if (!rcl_parse_yaml_file(world.c_str(), data_.get())) {
-      throw std::runtime_error("Cannot parse " + world);
-    }
     for (size_t i = 0; i < data_->num_nodes; ++i) {
       const std::string name(data_->node_names[i]);
       if (name.find("vehicle_sim") != std::string::npos) { node_ = name; }
@@ -76,19 +71,9 @@ TEST_P(ShippedModel, ParametersParseAndDynamicsRemainFinite) {
   ASSERT_NE(dofs, nullptr);
   p.active_dofs.assign(dofs->values, dofs->values + dofs->size);
   Dynamics dynamics(p);
+  // vehicle_sim's defaults: sea water, still. Worlds only add an origin.
   Environment e;
-  e.fluid_density = config.scalar("environment.fluid_density");
-  e.gravity = config.scalar("environment.gravity");
-  e.water_surface_z = config.scalar("environment.water_surface_z");
-  const double current_speed = config.scalar("environment.current.speed");
-  const double current_angle = farol2_utils::deg2rad(config.scalar("environment.current.angle"));
-  ASSERT_GE(current_speed, 0.0);
-  ASSERT_TRUE(std::isfinite(current_speed));
-  ASSERT_TRUE(std::isfinite(current_angle));
-  e.current_ned = Eigen::Vector3d(current_speed * std::cos(current_angle),
-    current_speed * std::sin(current_angle), 0.0);
-  ASSERT_GT(e.fluid_density, 0.0);
-  ASSERT_GT(e.gravity, 0.0);
+  e.fluid_density = 1028.0;
   State state;
   state.position_ned = config.vector("initial_state.position", 3);
   state.rotation_body_to_ned = farol2_utils::rotationFromRpy(config.vector("initial_state.orientation", 3));

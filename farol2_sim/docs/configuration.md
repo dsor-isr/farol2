@@ -58,12 +58,17 @@ the vectors are still required for enabled sensor classes that declare them.
 Draws use fixed per-sensor seeds; there is no seed parameter. Angular noise uses
 radians/rad/s. Actuator feedback and altimeter have no added measurement noise.
 
-World environment loads after vehicle settings. Current is a uniform prescribed
-horizontal flow, degrees clockwise from north toward the flow direction. There
+The world (`world` launch argument, `worlds/<world>.yaml`) sets the geographic
+origin of local NED zero; `current_speed` and `current_angle` set the current.
+Both load after vehicle settings. Sea-water density (1028 kg/m³), gravity
+(9.8 m/s²) and the water surface (NED z = 0) are built-in defaults of the
+`environment.*` parameters. Current is a uniform prescribed horizontal flow,
+degrees clockwise from north toward the flow direction. There
 is no shear, changing current, seabed or wave model. `sim_clock` increments by
-`1/node_frequency` simulated seconds on a wall timer adjusted by `speedup`.
+`1/node_frequency` (default 100 Hz) simulated seconds on a wall timer adjusted
+by the world launcher's `speedup`.
 The normal launch checks one advancing clock and compatible domain; the clock
-also fails if another publisher appears. See the [system guide](../../docs/system-bringup.md).
+also fails if another publisher appears. See the [running guide](../../docs/running.md).
 
 ## Interfaces and measurement limits
 

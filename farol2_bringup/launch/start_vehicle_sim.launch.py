@@ -4,7 +4,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 from farol2_bringup import get_next_available_vehicle_id
-from farol2_sim.simulation_launch_utils import configure_domain, wait_for_clock
+from farol2_sim.simulation_launch_utils import DEFAULT_WORLD, configure_domain, wait_for_clock
 
 
 def _launch(context, *args, **kwargs):
@@ -30,7 +30,11 @@ def _launch(context, *args, **kwargs):
       'config_to_use': config_to_use,
       'ros_domain_id': str(domain),
       'clock_timeout': LaunchConfiguration('clock_timeout'),
-      'world_config': LaunchConfiguration('world_config'),
+      'world': LaunchConfiguration('world'),
+      'current_speed': LaunchConfiguration('current_speed'),
+      'current_angle': LaunchConfiguration('current_angle'),
+      'initial_position': LaunchConfiguration('initial_position'),
+      'initial_yaw': LaunchConfiguration('initial_yaw'),
     }.items()
   )
 
@@ -87,15 +91,21 @@ def generate_launch_description():
     DeclareLaunchArgument('cpf', default_value='true',
       description='Launch cooperative path following (initially stopped).'),
     DeclareLaunchArgument('cpf_fleet', default_value='medusas'),
-    DeclareLaunchArgument('world_config',
-      default_value=PathJoinSubstitution([
-        FindPackageShare('farol2_bringup'), 'config', 'simple_world.yaml']),
-      description='Shared world YAML; use the same file as the world launcher.'),
+    DeclareLaunchArgument('world', default_value=DEFAULT_WORLD,
+      description='World to join: farol2_sim/worlds/<world>.yaml; use the same as the world launcher.'),
+    DeclareLaunchArgument('current_speed', default_value='0.0',
+      description='Water current in m/s; use the same for every vehicle of a world.'),
+    DeclareLaunchArgument('current_angle', default_value='0.0',
+      description='Direction the current flows toward, degrees clockwise from north.'),
     DeclareLaunchArgument('ros_domain_id',
       default_value='0',
       description='DDS domain of the world to join.'),
     DeclareLaunchArgument('clock_timeout', default_value='5.0',
       description='Wall seconds to wait for advancing /clock before starting the stack.'),
+    DeclareLaunchArgument('initial_position', default_value='',
+      description='Start position [north, east, down] in m; empty keeps the vehicle config.'),
+    DeclareLaunchArgument('initial_yaw', default_value='',
+      description='Start heading in degrees clockwise from north, level; empty keeps the vehicle config.'),
     OpaqueFunction(function=configure_domain),
     OpaqueFunction(function=_launch),
   ])

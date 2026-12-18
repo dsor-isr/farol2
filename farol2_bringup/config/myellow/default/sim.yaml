@@ -7,7 +7,7 @@
     ros__parameters:
       node_frequency: 100
       initial_state:
-        position: [0.0, 0.0, 0.0] # Local NED, m; origin is in world_config.
+        position: [0.0, 0.0, 0.0] # Local NED, m, from the world's origin.
         body_velocity: [0.0, 0.0, 0.0]
         orientation: [0.0, 0.0, 0.0]
         orientation_rate: [0.0, 0.0, 0.0]

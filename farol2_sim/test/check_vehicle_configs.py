@@ -47,6 +47,8 @@ def main():
             assert all(math.isfinite(v) for v in values), (key, values)
             samples.setdefault(key, []).append(values)
 
+        origin = [float(v) for v in yaml.safe_load(
+            (root / 'farol2_sim/worlds/lisbon.belem.yaml').read_text())['origin']]
         try:
             for path in sorted((root / 'farol2_bringup/config').glob('*/default/sim.yaml')):
                 name = path.parent.parent.name
@@ -59,7 +61,9 @@ def main():
                        '-p', f'robot_description:={description}', '-p', f'frame_prefix:={prefix}',
                        '-p', 'use_sim_time:=true'], f'{name}_tf')
                 start([str(executable), '--ros-args', '--params-file', str(path),
-                       '--params-file', str(root / 'farol2_bringup/config/simple_world.yaml'),
+                       '-p', f'environment.origin.latitude:={origin[0]}',
+                       '-p', f'environment.origin.longitude:={origin[1]}',
+                       '-p', f'environment.origin.altitude:={origin[2]}',
                        '-r', f'__ns:={ns}', '-p', f'frame_prefix:={prefix}',
                        '-p', 'use_sim_time:=true',
                        '-r', f'joint_states:={ns}/joint_states'], name)

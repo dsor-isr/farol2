@@ -113,14 +113,16 @@ void VehicleSimNode::loadParameters() {
   farol2_utils::requireInRange(frequency, 1, 1000000, "node_frequency");
   node_period_ = 1.0 / frequency;
   frame_prefix_ = declare_parameter<std::string>("frame_prefix", "");
-  environment_.fluid_density = declare_parameter<double>("environment.fluid_density");
+  // Physical constants default to sea water; the world launch arguments set
+  // the origin (environment.origin.*) and the current.
+  environment_.fluid_density = declare_parameter<double>("environment.fluid_density", 1028.0);
   environment_.gravity = declare_parameter<double>("environment.gravity", 9.8);
-  environment_.water_surface_z = declare_parameter<double>("environment.water_surface_z");
+  environment_.water_surface_z = declare_parameter<double>("environment.water_surface_z", 0.0);
   farol2_utils::requirePositive(environment_.fluid_density, "environment.fluid_density");
   farol2_utils::requirePositive(environment_.gravity, "environment.gravity");
   farol2_utils::requireFinite(environment_.water_surface_z, "environment.water_surface_z");
-  const double current_speed = declare_parameter<double>("environment.current.speed");
-  const double current_angle = declare_parameter<double>("environment.current.angle");
+  const double current_speed = declare_parameter<double>("environment.current.speed", 0.0);
+  const double current_angle = declare_parameter<double>("environment.current.angle", 0.0);
   farol2_utils::requireNonnegative(current_speed, "environment.current.speed");
   farol2_utils::requireFinite(current_angle, "environment.current.angle");
   const double current_angle_rad = farol2_utils::deg2rad(current_angle);
