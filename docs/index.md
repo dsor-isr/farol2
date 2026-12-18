@@ -17,6 +17,14 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 
     ---
 
+    From nothing to three Medusas in Isaac Sim, steered from Polar, in Docker.
+
+    [:octicons-arrow-right-24: Your first simulation](get-started.md)
+
+-   :material-download: **Install**
+
+    ---
+
     Install natively or with Docker, and build the workspace.
 
     [:octicons-arrow-right-24: Installation](installation.md)

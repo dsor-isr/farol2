@@ -12,6 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **[Documentation](https://dsor-isr.github.io/farol2/)** ·
+[Get started](docs/get-started.md) ·
 [Installation](docs/installation.md) ·
 [Running](docs/running.md) ·
 [Contributing](docs/contributing.md)
@@ -39,7 +40,10 @@ the DELFIM catamaran (`delfim`) and MagicElectric (`magicelectric`).
 
 ## Quick start
 
-Choose how to run FAROL 2:
+New to FAROL 2? [Your first simulation](docs/get-started.md) takes you from
+nothing to three Medusas in Isaac Sim, steered from your browser, all in Docker.
+
+Otherwise, choose how to run FAROL 2:
 
 | | |
 | --- | --- |

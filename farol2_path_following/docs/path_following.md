@@ -33,7 +33,7 @@ currently left unset. `debug_values` is controller-specific: ILOS publishes
 Marcelo additionally publishes north/east current estimates (m/s) as Float32 on
 `current/x` and `current/y`.
 
-`mission_status` is also published: Start sends 6; Stop sends 0 if active. Any
+`mission_status` is also published, latched: Start sends 6; Stop sends 0 if active. Any
 received value other than 6 stops an active controller. There are no navigation
 or path-data age checks after first receipt while running. CPF correction is
 cleared on nonfinite input, receipt-time expiry or a backward ROS-clock jump.

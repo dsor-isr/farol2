@@ -14,9 +14,10 @@ FROM ros:${ROS_DISTRO}-ros-base
 ARG DEBIAN_FRONTEND=noninteractive
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# ccache keeps compiled objects between throwaway containers.
+# ccache keeps compiled objects between throwaway containers. rosbridge is for
+# farol up --rosbridge (Polar); no package depends on it.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ccache \
+ && apt-get install -y --no-install-recommends ccache "ros-${ROS_DISTRO}-rosbridge-suite" \
  && rm -rf /var/lib/apt/lists/*
 
 # Install what the package manifests declare. The build context (mounted, not

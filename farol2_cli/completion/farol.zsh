@@ -49,7 +49,7 @@ _farol() {
         return
       fi
       if [[ "$PREFIX" == -* ]]; then
-        compadd -- --sim --headless --livestream --dev --name --no-attach --help
+        compadd -- --sim --rosbridge --headless --livestream --dev --name --no-attach --help
         return
       fi
       # The scenarios of the workspace in use, as farol up finds them.

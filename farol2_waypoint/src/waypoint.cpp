@@ -7,6 +7,9 @@ Waypoint::Waypoint() : Node("waypoint"){
   initialiseServices();
   initialisePublishers();
   initialiseTimer();
+  // The vehicle starts idle. Latched, so a monitor that connects later (such as
+  // a ground station) still knows it.
+  publishMissionStatus(0);
 }
 
 /* Destructor */
@@ -68,9 +71,26 @@ void Waypoint::initialisePublishers() {
   v_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_V_REF,
     rclcpp::QoS(1));
+  createMissionStatusPublisher();
+}
+
+/**
+ * @brief mission_status is latched (transient local) by every FAROL2 node that
+ * publishes it, so a monitor that connects later still receives the current
+ * status. A new publisher holds nothing until it publishes.
+ */
+void Waypoint::createMissionStatusPublisher() {
   mission_status_pub_ = create_publisher<std_msgs::msg::Int8>(
     TOPIC_PUB_MISSION_STATUS,
-    rclcpp::QoS(1));
+    rclcpp::QoS(1).transient_local());
+  published_mission_status_ = -1;
+}
+
+void Waypoint::publishMissionStatus(int status) {
+  std_msgs::msg::Int8 msg;
+  msg.data = static_cast<int8_t>(status);
+  published_mission_status_ = status;
+  mission_status_pub_->publish(msg);
 }
 
 /**
@@ -136,6 +156,11 @@ void Waypoint::stateCallback(farol2_interfaces::msg::NavigationState::SharedPtr 
 }
 
 void Waypoint::missionStatusCallback(std_msgs::msg::Int8::SharedPtr msg) {
+  // Another node changed the status: the one this node holds latched is now
+  // stale, so drop it rather than hand it to a monitor that connects later.
+  if (msg->data != published_mission_status_ && published_mission_status_ != -1) {
+    createMissionStatusPublisher();
+  }
   // stop the waypoint controller if the mission status has been changed to other value
   // than 4
   if (!timer_->is_canceled() && msg->data != 4) {
@@ -199,8 +224,7 @@ void Waypoint::sendWpStandardService(const std::shared_ptr<farol2_waypoint::srv:
   if (!decodeWaypoint(req->x, req->y)) {
     res->message += "Stop signal sent";
 
-    mission_status_msg_.data = 0;
-    mission_status_pub_->publish(mission_status_msg_);
+    publishMissionStatus(0);
 
     timer_->cancel();
   } else {
@@ -209,8 +233,7 @@ void Waypoint::sendWpStandardService(const std::shared_ptr<farol2_waypoint::srv:
                    std::to_string(wp_ref_.eta1[0]) + "," +
                    std::to_string(wp_ref_.eta1[1]) + ")";
     
-    mission_status_msg_.data = 4;
-    mission_status_pub_->publish(mission_status_msg_);
+    publishMissionStatus(4);
 
     if (timer_->is_canceled()) {
       timer_->reset();
@@ -234,8 +257,7 @@ void Waypoint::sendWpLooseService(const std::shared_ptr<farol2_waypoint::srv::Se
   if (!decodeWaypoint(req->x, req->y)) {
     res->message += "Stop signal sent";
     
-    mission_status_msg_.data = 0;
-    mission_status_pub_->publish(mission_status_msg_);
+    publishMissionStatus(0);
 
     timer_->cancel();
   } else {
@@ -244,8 +266,7 @@ void Waypoint::sendWpLooseService(const std::shared_ptr<farol2_waypoint::srv::Se
                    std::to_string(wp_ref_.eta1[0]) + "," +
                    std::to_string(wp_ref_.eta1[1]) + ")";
     
-    mission_status_msg_.data = 4;
-    mission_status_pub_->publish(mission_status_msg_);
+    publishMissionStatus(4);
 
     if (timer_->is_canceled()) {
       timer_->reset();
@@ -269,8 +290,7 @@ void Waypoint::sendWpHeadingService(const std::shared_ptr<farol2_waypoint::srv::
   if (!decodeWaypoint(req->x, req->y)) {
     res->message += "Stop signal sent";
     
-    mission_status_msg_.data = 0;
-    mission_status_pub_->publish(mission_status_msg_);
+    publishMissionStatus(0);
 
     timer_->cancel();
   } else {
@@ -282,8 +302,7 @@ void Waypoint::sendWpHeadingService(const std::shared_ptr<farol2_waypoint::srv::
                    std::to_string(wp_ref_.eta1[0]) + "," +
                    std::to_string(wp_ref_.eta1[1]) + "," + std::to_string(wp_ref_.eta2[2]) + ")";
     
-    mission_status_msg_.data = 4;
-    mission_status_pub_->publish(mission_status_msg_);
+    publishMissionStatus(4);
 
     if (timer_->is_canceled()) {
       timer_->reset();

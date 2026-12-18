@@ -124,6 +124,7 @@ farol down
 | `up` option | Meaning |
 | --- | --- |
 | `--sim isaac\|builtin` | Run in this simulator instead of the scenario's own. |
+| `--rosbridge` | Also run rosbridge (port 9090) in a `rosbridge` window, for [Polar](https://github.com/dsor-isr/polar). |
 | `--headless` | No Isaac Sim window. |
 | `--livestream` | Stream Isaac Sim instead of opening a window; see Farol-Isaac's [streaming guide](https://github.com/dsor-isr/Farol-Isaac/blob/main/docs/Usage/02-Headless-And-Streaming.md). |
 | `--dev` | Run Farol-Isaac's checked-out `modules/` instead of those in its image. |

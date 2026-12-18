@@ -86,14 +86,19 @@ site_map: dict[str, str] = {}  # repo-relative source -> site-relative destinati
 packages: dict[str, dict] = {}
 
 # Guides: Markdown directly in docs/ (already part of the site; only their links
-# are rewritten). index.md is the landing page; installation.md leads "Getting
-# started". The root README is for GitHub and is not published.
+# are rewritten). index.md is the landing page; get-started.md and
+# installation.md lead "Getting started". The root README is for GitHub and is
+# not published.
 GUIDE_ORDER = ["running.md", "architecture.md", "conventions.md", "contributing.md"]
 guides = []
 for f in sorted((REPO / "docs").glob("*.md")):
     site_map[rel(f)] = f.name
-    if f.name not in ("index.md", "installation.md"):
+    if f.name not in ("index.md", "get-started.md", "installation.md"):
         guides.append(rel(f))
+# Images the guides embed (docs/assets/) are already in the site, at the same path.
+for f in sorted((REPO / "docs" / "assets").rglob("*")):
+    if f.is_file():
+        site_map[rel(f)] = f.relative_to(REPO / "docs").as_posix()
 # The guides above first, in that order; any other guide after them.
 guides.sort(key=lambda g: (GUIDE_ORDER.index(Path(g).name) if Path(g).name in GUIDE_ORDER else len(GUIDE_ORDER), g))
 
@@ -228,6 +233,7 @@ def package_nav(pkg: str) -> list[str]:
 
 def build_nav() -> str:
     nav = ["* [Home](index.md)", "* Getting started"]
+    nav.append(f"    * {nav_link('Your first simulation', 'docs/get-started.md')}")
     nav.append(f"    * {nav_link('Installation', 'docs/installation.md')}")
     for g in guides:
         nav.append(f"    * {nav_link(page_title(g), g)}")
