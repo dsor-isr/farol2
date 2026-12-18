@@ -1,12 +1,9 @@
-[dsor\_paths](README.md)/SpawnLine Service
-==============================================
+# SpawnLinePath
 
-Service inside `paths` that spawns a simple line path.
+Vehicle-relative endpoint: `SpawnLinePath`. Type:
+[`farol2_planning/srv/SpawnLine`](../srv/SpawnLine.srv).
 
-```
-float64[3] start_point
-float64[3] end_point
-float64[3] ref_point
----
-bool success
-```
+Append a line between three-element start_point/end_point offsets from ref_point (metres, north/east coordinates). Coincident endpoints are rejected.
+
+The reply contains `success`. See [path behavior](paths.md) for composition,
+speed coverage and evaluation modes.

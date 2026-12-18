@@ -1,0 +1,4 @@
+# Only the package manifests reach the image build: a dependency change
+# rebuilds the image, a code change does not.
+*
+!**/package.xml

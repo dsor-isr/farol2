@@ -1,14 +1,9 @@
-[dsor\_paths](README.md)/SpawnArc2D Service
-==============================================
+# SpawnArc2DPath
 
-Service inside `paths` that spawns a 2D arc of circumference.
+Vehicle-relative endpoint: `SpawnArc2DPath`. Type:
+[`farol2_planning/srv/SpawnArc2D`](../srv/SpawnArc2D.srv).
 
-```
-float64[2] start_point
-float64[2] end_point
-float64[2] center_point
-int8 direction
-float64 z
----
-bool success
-```
+Append an arc using north/east start_point, end_point and center_point plus common z. direction is -1 clockwise, +1 counterclockwise in the north/east plane. Supply consistent radius geometry.
+
+The reply contains `success`. See [path behavior](paths.md) for composition,
+speed coverage and evaluation modes.

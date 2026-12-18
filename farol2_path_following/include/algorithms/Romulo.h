@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 
 #include "PathFollowing.h"
@@ -35,8 +36,8 @@ class Romulo : public PathFollowing {
      * @param rabbit_pub The ROS publisher of the virtual rabbit
      */
     Romulo(std::vector<double> gains, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub, 
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub,
            rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub);
 
     /**
@@ -113,7 +114,7 @@ class Romulo : public PathFollowing {
     /**
      * @brief ROS publishers to publish the data 
      */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub_;
     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub_;
 };

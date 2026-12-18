@@ -1,8 +1,10 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "wp_heading.h"
 #include <farol2_utils/angles.hpp> 
-WpHeading::WpHeading(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub,
-                     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub,
-                     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub)
+WpHeading::WpHeading(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+                     rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub,
+                     rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub)
     : surge_pub_(surge_pub), sway_pub_(sway_pub), yaw_rate_pub_(yaw_rate_pub) {}
 
 void WpHeading::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_flag) {
@@ -34,7 +36,7 @@ void WpHeading::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_f
   Eigen::Matrix2d rot;
   rot << cos(yaw_rad), -sin(yaw_rad),
          sin(yaw_rad), cos(yaw_rad);
-  
+
   Eigen::Matrix2d gains;
   gains << k1, 0.0,
            0.0, k2;
@@ -47,7 +49,7 @@ void WpHeading::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_f
     error_body = rot * errors;
     error_body = error_body.array().tanh();
     ref = - gains * error_body;  
-    
+
     u_ref = ref(0); v_ref = ref(1);
     // u_ref = -k1 * (x - x_ref) * cos(yaw_rad) - k2 * (y - y_ref) * sin(yaw_rad);
     // v_ref = k1 * (x - x_ref) * sin(yaw_rad) - k2 * (y - y_ref) * cos(yaw_rad);
@@ -64,14 +66,15 @@ void WpHeading::calculateRef(Vehicle_t state, WPref_t wp_ref, bool turn_radius_f
 }
 
 void WpHeading::publish() {
-  std_msgs::msg::Float32 msg;
 
-  msg.data = getSurgeOut();
-  surge_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = getSurgeOut();
+  velocity_ref.y = getSwayOut();
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
 
-  msg.data = getSwayOut();
-  sway_pub_->publish(msg);
-
-  msg.data = getYawrateOut();
-  yaw_rate_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 yaw_rate_ref;
+  yaw_rate_ref.x = yaw_rate_ref.y = std::numeric_limits<double>::quiet_NaN();
+  yaw_rate_ref.z = getYawrateOut();
+  yaw_rate_pub_->publish(yaw_rate_ref);
 }

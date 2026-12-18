@@ -53,7 +53,7 @@ Step options:
 ## Validation and error model
 - `configure`: throws `std::invalid_argument` when:
 	- `wc <= 0`
-	- `Ts <= 0`
+	- fixed-step mode with `Ts <= 0`
 	- `order < 1`
 - `step`: throws `std::runtime_error` if called before `configure`
 
@@ -79,7 +79,6 @@ $$
 Both designs build denominator polynomial then map to companion-form `A` and `B`.
 
 ### Discretization
-At each `step`, code updates discrete model with current `dt`:
 At each `step`, code updates discrete model with:
 
 - `dt_used = dt` in variable-step mode
@@ -130,3 +129,7 @@ $$
 - Use Bessel when phase lag is more critical than roll-off sharpness.
 - Keep `dt` consistent for predictable digital response.
 - Enable `wrap_angle` for heading-like periodic states.
+
+Unknown design strings select Bessel; unknown discretization strings select Euler.
+Use the documented names explicitly. Provide finite signal values and sampling
+intervals; numerical validity beyond the stated guards is the caller's responsibility.

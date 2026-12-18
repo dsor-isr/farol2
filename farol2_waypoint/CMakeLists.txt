@@ -9,6 +9,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(farol2_interfaces REQUIRED)
 find_package(farol2_utils REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
@@ -37,6 +38,7 @@ ament_target_dependencies(
   waypoint_node
   rclcpp
   std_msgs
+  geometry_msgs
   farol2_interfaces
   farol2_utils
   Eigen3
@@ -57,9 +59,11 @@ target_compile_features(waypoint_node PUBLIC c_std_99 cxx_std_17)  # Require C99
   
 install(TARGETS waypoint_node DESTINATION lib/${PROJECT_NAME})
 
-install(DIRECTORY launch
+install(DIRECTORY launch config docs
   DESTINATION share/${PROJECT_NAME}
 )
+
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

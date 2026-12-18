@@ -1,0 +1,107 @@
+# Reference template: farol2_bringup/config/<vehicle>/<profile>/path_following.yaml.
+# Not loaded automatically. Vehicle default loads first, selected profile second.
+# Gains below are examples; tune for vehicle dynamics and path scaling.
+# Most gains have no code default and must exist to construct that controller.
+# YAML key order does not matter. UpdateGains service vectors ARE positional.
+# See ../docs/controllers.md for behavior, angular-unit limitations and domains.
+/**/path_following:
+  ros__parameters:
+    # use_sim_time: false  # Normally supplied by bringup; all controller timing uses ROS time.
+    node_frequency: 10.0   # Required finite positive control frequency [Hz].
+    default_algorithm: breivik # Code default; case-insensitive keys below, plus fossen.
+    vc_timeout: 1.0        # CPF correction maximum receipt age [ROS s], finite and > 0.
+    # Fossen has no configurable ROS gains; initial lookahead is 2 m and can be
+    # changed with UpdateGains [lookahead]. Pramod es is service-only as well.
+    controller_gains:
+      breivik:
+        # LOS lookahead [m], positive; startup/reconstruction only.
+        delta_h: 10.0
+      pramod:
+        # Cross-track proportional weight [1/s], positive.
+        kp: 0.02
+        # Integral weight [1/s^2]. Saturation es has no ROS parameter: initialize via UpdateGains [kp,ki,es].
+        ki: 0.0005
+      ravi:
+        # Outer turn/convergence distance [m], positive.
+        e_turn: 45.0
+        # Inner-corridor damping ratio, dimensionless.
+        xi: 1.0
+        # Inner-corridor natural frequency [rad/s], positive.
+        w0_min: 0.08
+        # Dimensionless estimated-current uncertainty multiplier; see controller domain limits.
+        epsilon_current: 0.2
+        # Minimum integral half-width [m], positive.
+        min_corridor: 45.0
+      ilos:
+        # LOS lookahead [m], positive.
+        delta: 10.0
+        # Integral correction scale [m/s]; reset currently sets this to zero.
+        ki: 0.05
+      marcelo:
+        # Signed longitudinal control-point offset [m], must be nonzero.
+        delta: -1.0
+        # Longitudinal saturated-position feedback weight [m/s].
+        kx: 0.5
+        # Lateral saturated-position feedback weight [m/s].
+        ky: 0.5
+        # Virtual-progress damping [1/s].
+        kz: 0.5
+        # Position-observer gain [1/s].
+        k_pos: 2.0
+        # Current-observer gain [1/s^2].
+        k_currents: 0.2
+        # Three-element path-frame reference direction; must not align with path tangent.
+        rd: [0.0, 0.0, 1.0]
+        # Three-element offset in that path frame [m].
+        d: [0.0, 0.0, 0.0]
+      lapierre:
+        # Heading-error damping [1/s].
+        k1: 1.0
+        # Cross-track/yaw-rate coupling [1/m^2].
+        k2: 0.3
+        # Along-track progress correction [1/s].
+        k3: 0.3
+        # Asymptotic approach angle [rad].
+        theta: 0.8
+        # Cross-track approach shaping [1/m].
+        k_delta: 1.0
+      aguiar:
+        # Signed longitudinal control-point offset [m], must be nonzero.
+        delta: -1.0
+        # Longitudinal saturated-position feedback weight [m/s].
+        kx: 0.5
+        # Lateral saturated-position feedback weight [m/s].
+        ky: 0.5
+        # Virtual-progress damping [1/s].
+        kz: 0.5
+        # Position-observer gain [1/s].
+        k_pos: 0.5
+        # Current-observer gain [1/s^2].
+        k_currents: 0.5
+      romulo:
+        # Four-element row-major 2x2 position-feedback matrix [1/s].
+        ke: [0.05, 0.0, 0.0, 0.05]
+        # Virtual-progress damping [1/s].
+        kz: 0.2
+      samson:
+        # Heading-error damping [1/s].
+        k1: 1.0
+        # Cross-track/yaw-rate coupling [1/m^2].
+        k2: 0.3
+        # Accepted but not used in the closest-point control law.
+        k3: 0.3
+        # Asymptotic approach angle [rad].
+        theta: 0.8
+        # Cross-track approach shaping [1/m].
+        k_delta: 1.0
+      relative_heading:
+        # Longitudinal position-feedback gain [1/s].
+        kx: 0.5
+        # Lateral position-feedback gain [1/s].
+        ky: 0.1
+        # Virtual-progress damping [1/s].
+        kz: 0.2
+        # Heading relative to path tangent [rad], not degrees.
+        yaw_offset: 0.785
+        # Two positive body-position error scales [m], longitudinal/lateral.
+        p_sat: [1.0, 1.0]

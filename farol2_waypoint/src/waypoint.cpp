@@ -18,6 +18,7 @@ Waypoint::~Waypoint() = default;
 void Waypoint::loadParams() {
   node_frequency_ = declare_parameter<double>("node_frequency");
   cdist_ = declare_parameter<double>("cdist");
+  open_loop_ = declare_parameter<bool>("open_loop", false);
   delta_t_ = declare_parameter<double>("delta_t");
 
   /* Waypoint type 1 gains */
@@ -55,16 +56,16 @@ void Waypoint::initialiseSubscribers() {
  * @brief Initialise Publishers
  */
 void Waypoint::initialisePublishers() {
-  yaw_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  yaw_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_YAW_REF,
     rclcpp::QoS(1));
-  yaw_rate_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  yaw_rate_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_YAW_RATE_REF,
     rclcpp::QoS(1));
-  u_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  u_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_U_REF,
     rclcpp::QoS(1));
-  v_ref_pub_ = create_publisher<std_msgs::msg::Float32>(
+  v_ref_pub_ = create_publisher<geometry_msgs::msg::Vector3>(
     TOPIC_PUB_V_REF,
     rclcpp::QoS(1));
   mission_status_pub_ = create_publisher<std_msgs::msg::Int8>(
@@ -124,8 +125,8 @@ void Waypoint::stateCallback(farol2_interfaces::msg::NavigationState::SharedPtr 
   veh_state_.eta1[0] = msg->utm_position.northing;
   veh_state_.eta1[1] = msg->utm_position.easting;
   veh_state_.eta2[2] = msg->attitude.yaw; // yaw
-  veh_state_.v1[0] = msg->velocity_over_ground_body.x;
-  veh_state_.v1[1] = msg->velocity_over_ground_body.y;
+  veh_state_.v1[0] = msg->velocity_over_ground.x;
+  veh_state_.v1[1] = msg->velocity_over_ground.y;
 
   // // send message if error and stop timer
   // if (!(msg->status & msg->STATUS_ALL_OK) && !timer_->is_canceled()) {
@@ -187,7 +188,7 @@ void Waypoint::sendWpStandardService(const std::shared_ptr<farol2_waypoint::srv:
   RCLCPP_INFO(get_logger(), "Sending Waypoint");
 
   // create pointer to new controller
-  WaypointController *aux_wp = new WpStandard(u_ref_pub_, yaw_ref_pub_);
+  WaypointController *aux_wp = new WpStandard(u_ref_pub_, yaw_ref_pub_, open_loop_);
   // set the gains
   aux_wp->setGains(std::vector<double>{cdist_, ku_, ks_});
   // substitute node pointer of the controller

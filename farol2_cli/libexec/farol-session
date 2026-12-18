@@ -1,0 +1,602 @@
+#!/usr/bin/env bash
+# Sessions: a scenario's processes (Isaac, each vehicle's stack, a shell), one
+# tmux window each, started together and stopped, restarted or inspected one
+# by one.
+#
+# A session is the tmux session "farol-<name>". Its files live in
+# <workspace>/.farol/sessions/<name>/: isaac.json (generated from the
+# scenario), logs/<window>.log (everything each window printed, across
+# restarts) and status/<window> (how each window last exited).
+set -euo pipefail
+IFS=$'\n\t'
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=farol-common
+source "$SCRIPT_DIR/farol-common"
+# shellcheck source=farol-env
+source "$SCRIPT_DIR/farol-env"
+
+CLI_BIN="$(cd -- "$SCRIPT_DIR/../bin" && pwd)/farol"
+# farol2_bringup of the workspace in use, set by cmd_up: its scenarios and
+# vehicle configurations, not those of the checkout this CLI came from.
+BRINGUP_DIR=""
+SCENARIO_DIR=""
+
+PREFIX="farol-"
+STOP_TIMEOUT="${FAROL_STOP_TIMEOUT:-15}"
+KILL_TIMEOUT=5
+# Passed from the caller's shell into the session, so its windows use them
+# even when the tmux server was started earlier from another shell.
+SESSION_VARIABLES=(FAROL_ENV FAROL_ENV_IMAGE FAROL_ISAAC_ROOT
+    ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE RMW_IMPLEMENTATION)
+
+print_help() {
+    cat <<'EOF'
+Usage:
+  farol up SCENARIO [--sim isaac|builtin] [--name NAME] [--no-attach]
+          [--headless|--livestream] [--dev]   Start the simulator and every vehicle's stack
+  farol status                                Show each window: running or exited
+  farol attach [WINDOW]                       Open the session (Ctrl-b d to leave it)
+  farol logs [WINDOW] [-f] [-n LINES]         Show a window's saved output
+  farol stop WINDOW...                        Ctrl-C the window's process
+  farol start WINDOW...                       Run a stopped window's command again
+  farol restart WINDOW...                     stop, then start
+  farol down                                  Stop every window and end the session
+
+Commands other than 'up' act on the only running session; with several,
+choose one with --session NAME or FAROL_SESSION. 'logs --session NAME' also
+reads an ended session's logs.
+
+A SCENARIO is a name from the workspace's farol2_bringup/scenarios/ or a
+.yaml file. It runs in its own simulator unless --sim chooses the other:
+Isaac Sim (FAROL_ISAAC_ROOT must point to the Farol-Isaac checkout) or the
+built-in simulator. Its session has a window for the simulator (isaac or
+world), one per vehicle (its farol2 stack, started once /clock runs; in the
+FAROL_ENV environment) and a shell, all in the shell's ROS_DOMAIN_ID. The
+session is named after the scenario unless --name. The workspace must be
+built first (farol build): up never compiles. Isaac Sim opens a window on
+the desktop unless --headless or --livestream; --dev runs Farol-Isaac's own
+modules/. These three apply to Isaac Sim only.
+
+A stopped or crashed window stays open with its last output. stop sends
+Ctrl-C (and Ctrl-D, which closes a shell), waits FAROL_STOP_TIMEOUT seconds
+(default 15), then sends SIGTERM and finally SIGKILL.
+EOF
+}
+
+# Shell-quoted command line, for a window's command.
+quote() {
+    local quoted
+    quoted="$(printf '%q ' "$@")"
+    printf '%s' "${quoted% }"
+}
+
+# Sets BRINGUP_DIR and SCENARIO_DIR from workspace root $1. The completion
+# files look in the same places, in the same order.
+find_bringup() {
+    local root="$1" dir
+    for dir in "$root"/src/*/farol2_bringup "$root"/src/farol2_bringup; do
+        if [[ -f "$dir/package.xml" ]]; then
+            BRINGUP_DIR="$dir"
+            SCENARIO_DIR="$dir/scenarios"
+            return 0
+        fi
+    done
+    farol_die "no farol2_bringup package in $root/src"
+}
+
+list_scenarios() {
+    local file names=()
+    for file in "$SCENARIO_DIR"/*.yaml; do
+        [[ -f "$file" ]] && names+=("$(basename -- "$file" .yaml)")
+    done
+    join "${names[@]}"
+}
+
+tmx() {
+    if [[ -n "${FAROL_TMUX_SOCKET:-}" ]]; then
+        tmux -L "$FAROL_TMUX_SOCKET" "$@"
+    else
+        tmux "$@"
+    fi
+}
+
+join() {
+    local IFS=' '
+    printf '%s' "$*"
+}
+
+require_tmux() {
+    command -v tmux >/dev/null || farol_die "tmux is not installed (Ubuntu: sudo apt install tmux)"
+}
+
+running_sessions() {
+    tmx list-sessions -F '#{session_name}' 2>/dev/null | sed -n "s/^${PREFIX}//p" || true
+}
+
+session_exists() {
+    tmx has-session -t "=${PREFIX}$1" 2>/dev/null
+}
+
+# Sets $session (name without prefix) from --session, FAROL_SESSION, or the
+# only running session.
+resolve_session() {
+    local requested="${opt_session:-${FAROL_SESSION:-}}"
+    requested="${requested#"$PREFIX"}"
+    if [[ -n "$requested" ]]; then
+        session_exists "$requested" || farol_die "no running session named '$requested'"
+        session="$requested"
+        return
+    fi
+    local sessions=()
+    mapfile -t sessions < <(running_sessions)
+    case "${#sessions[@]}" in
+        0) farol_die "no farol session is running; start one with: farol up SCENARIO" ;;
+        1) session="${sessions[0]}" ;;
+        *) farol_die "several sessions are running ($(join "${sessions[@]}")); choose one with --session NAME" ;;
+    esac
+}
+
+# Exact-match tmux targets: a plain name would also match its prefixes.
+target_session() { printf '=%s%s\n' "$PREFIX" "$session"; }
+target_window() { printf '=%s%s:=%s\n' "$PREFIX" "$session" "$1"; }
+
+session_dir() {
+    tmx show-environment -t "$(target_session)" FAROL_SESSION_DIR 2>/dev/null | sed -n 's/^FAROL_SESSION_DIR=//p'
+}
+
+session_windows() {
+    tmx list-windows -t "$(target_session)" -F '#{window_name}'
+}
+
+require_window() {
+    local window="$1"
+    local windows
+    windows="$(session_windows)"
+    grep -Fqx -- "$window" <<<"$windows" ||
+        farol_die "no window '$window' in session $session; windows: $(tr '\n' ' ' <<<"$windows")"
+}
+
+window_dead() {
+    [[ "$(tmx display-message -p -t "$(target_window "$1")" '#{pane_dead}')" == 1 ]]
+}
+
+window_pid() {
+    tmx display-message -p -t "$(target_window "$1")" '#{pane_pid}'
+}
+
+# Waits until every named window has exited or SECONDS pass; prints the
+# windows still running.
+wait_dead() {
+    local seconds="$1"
+    shift
+    local deadline=$((SECONDS + seconds)) window remaining
+    while :; do
+        remaining=()
+        for window in "$@"; do
+            window_dead "$window" || remaining+=("$window")
+        done
+        if ((${#remaining[@]} == 0)) || ((SECONDS >= deadline)); then
+            break
+        fi
+        sleep 0.2
+    done
+    ((${#remaining[@]} == 0)) || printf '%s\n' "${remaining[@]}"
+}
+
+# Ctrl-C each window, then SIGTERM and SIGKILL the process group of any that
+# do not stop. Windows stay open with their output.
+stop_windows() {
+    local window signalled=() remaining=()
+    for window in "$@"; do
+        if window_dead "$window"; then
+            printf '%s: already stopped\n' "$window"
+        else
+            tmx send-keys -t "$(target_window "$window")" C-c
+            signalled+=("$window")
+        fi
+    done
+    ((${#signalled[@]})) || return 0
+
+    mapfile -t remaining < <(wait_dead 2 "${signalled[@]}")
+    # An interactive shell ignores Ctrl-C; Ctrl-D (end of input) closes it.
+    for window in "${remaining[@]}"; do
+        tmx send-keys -t "$(target_window "$window")" C-d 2>/dev/null || true
+    done
+    if ((${#remaining[@]})); then
+        mapfile -t remaining < <(wait_dead "$STOP_TIMEOUT" "${remaining[@]}")
+    fi
+    if ((${#remaining[@]})); then
+        for window in "${remaining[@]}"; do
+            printf '%s: still running after Ctrl-C and %ss, sending SIGTERM\n' "$window" "$STOP_TIMEOUT"
+            kill -TERM -- "-$(window_pid "$window")" 2>/dev/null || true
+        done
+        mapfile -t remaining < <(wait_dead "$KILL_TIMEOUT" "${remaining[@]}")
+        for window in "${remaining[@]}"; do
+            printf '%s: still running after SIGTERM, sending SIGKILL\n' "$window"
+            kill -KILL -- "-$(window_pid "$window")" 2>/dev/null || true
+            # A killed docker client leaves its container running.
+            if command -v docker >/dev/null; then
+                docker rm -f "${PREFIX}${session}-${window}" >/dev/null 2>&1 || true
+            fi
+        done
+        wait_dead "$KILL_TIMEOUT" "${remaining[@]}" >/dev/null
+    fi
+    for window in "${signalled[@]}"; do
+        printf '%s: stopped\n' "$window"
+    done
+}
+
+start_windows() {
+    local window
+    for window in "$@"; do
+        if window_dead "$window"; then
+            # Without a command, respawn-pane reruns the window's own command.
+            tmx respawn-pane -t "$(target_window "$window")"
+            printf '%s: started\n' "$window"
+        else
+            printf '%s: already running\n' "$window"
+        fi
+    done
+}
+
+attach_session() {
+    local window="${1:-}"
+    [[ -t 0 && -t 1 ]] || farol_die "attach needs a terminal"
+    if [[ -n "$window" ]]; then
+        require_window "$window"
+        tmx select-window -t "$(target_window "$window")"
+    fi
+    if [[ -n "${TMUX:-}" && -z "${FAROL_TMUX_SOCKET:-}" ]]; then
+        # Already inside tmux: switch this client instead of nesting.
+        exec tmux switch-client -t "$(target_session)"
+    fi
+    if [[ -n "${FAROL_TMUX_SOCKET:-}" ]]; then
+        exec tmux -L "$FAROL_TMUX_SOCKET" attach-session -t "$(target_session)"
+    fi
+    exec tmux attach-session -t "$(target_session)"
+}
+
+# Every window runs its command through this wrapper: a header marks each
+# (re)start in the window and its log, and a footer records how it ended.
+# The exit status is also saved to a file ($3): tmux sometimes loses it when
+# a command exits immediately.
+# The INT trap lets the wrapper outlive Ctrl-C long enough to print the
+# footer; the command runs in a subshell, where Ctrl-C acts normally and an
+# `exit` in the command ends only the subshell.
+WINDOW_WRAPPER='
+trap : INT
+rm -f -- "$3"
+printf "\033[1m=== farol: %s started %s ===\033[0m\n" "$1" "$(date "+%F %T")"
+(eval "$2")
+status=$?
+printf "%s\n" "$status" >"$3"
+printf "\033[1m=== farol: %s exited with status %s %s ===\033[0m\n" "$1" "$status" "$(date "+%F %T")"
+exit "$status"
+'
+
+cmd_up() {
+    local input="" name="" sim="" attach=true isaac_docker_args=() isaac_launch_args=()
+    while (($#)); do
+        case "$1" in
+            --name) shift; name="${1:-}" ;;
+            --sim) shift; sim="${1:-}"; [[ -n "$sim" ]] || farol_die "--sim needs isaac or builtin" ;;
+            --no-attach) attach=false ;;
+            --headless|--livestream) isaac_launch_args+=("$1") ;;
+            --dev) isaac_docker_args+=(--dev) ;;
+            -h|--help) print_help; exit 0 ;;
+            -*) farol_die "unknown option for up: $1" ;;
+            *) [[ -z "$input" ]] || farol_die "up takes one scenario"; input="$1" ;;
+        esac
+        shift
+    done
+    local root dir
+    root="$(farol_workspace_root_or_die)"
+    find_bringup "$root"
+    [[ -n "$input" ]] || farol_die "usage: farol up SCENARIO (scenarios: $(list_scenarios))"
+    ((${#isaac_launch_args[@]} <= 1)) || farol_die "choose one of --headless and --livestream"
+
+    local file
+    if [[ -f "$input" && ( "$input" == *.yaml || "$input" == *.yml ) ]]; then
+        file="$input"
+    elif [[ -f "$SCENARIO_DIR/$input.yaml" ]]; then
+        file="$SCENARIO_DIR/$input.yaml"
+    elif [[ -f "$input" ]]; then
+        farol_die "$input is not a scenario (a .yaml file); scenarios: $(list_scenarios)"
+    else
+        farol_die "no scenario '$input'; scenarios: $(list_scenarios)"
+    fi
+    if [[ -z "$name" ]]; then
+        name="$(basename -- "$file")"
+        name="${name%.*}"
+    fi
+    [[ "$name" =~ ^[A-Za-z0-9_-]+$ ]] || farol_die "session name may only use letters, digits, _ and -: $name"
+
+    session="$name"
+    if session_exists "$session"; then
+        printf 'Session %s is already running.\n' "$session"
+        if [[ "$attach" == true && -t 0 && -t 1 ]]; then
+            attach_session
+        fi
+        return 0
+    fi
+
+    # up only runs what is already built: it never compiles.
+    if [[ ! -f "$root/install/setup.bash" ]] ||
+        [[ ! -d "$root/install/farol2_bringup" && ! -d "$root/install/share/farol2_bringup" ]]; then
+        farol_die "farol2 is not built in $root yet; build it first with: farol build"
+    fi
+    dir="$root/.farol/sessions/$session"
+    mkdir -p "$dir"
+    window_names=()
+    window_commands=()
+    render_scenario "$file" "$dir" "$root" "$sim"
+    start_session "$root" "$dir" "$attach"
+}
+
+# Reads a scenario and fills window_names and window_commands: the
+# simulator (isaac, or world for the built-in one), one window per vehicle,
+# and shell. For Isaac Sim it writes DIR/isaac.json. Uses
+# isaac_docker_args and isaac_launch_args from cmd_up.
+render_scenario() {
+    local file="$1" dir="$2" root="$3" sim="$4"
+
+    # What the scenario is checked against: the workspace's farol2
+    # configurations (with :cpf and :sim when they have those files) and
+    # built-in worlds.
+    local check_args=() profile key
+    for profile in "$BRINGUP_DIR"/config/*/*/; do
+        profile="${profile%/}"
+        key="${profile#"$BRINGUP_DIR/config/"}"
+        [[ -f "$profile/cpf.yaml" ]] && key+=":cpf"
+        [[ -f "$profile/sim.yaml" ]] && key+=":sim"
+        check_args+=(--config "$key")
+    done
+    # Built-in worlds: farol2_sim/worlds/ of the workspace. Isaac Sim worlds:
+    # the dsor.worlds.* extensions of the Farol-Isaac checkout.
+    local sim_dir="" world isaac_root="${FAROL_ISAAC_ROOT:-}"
+    for sim_dir in "$root"/src/*/farol2_sim "$root"/src/farol2_sim; do
+        [[ -f "$sim_dir/package.xml" ]] && break
+    done
+    for world in "$sim_dir"/worlds/*.yaml; do
+        [[ -f "$world" ]] && check_args+=(--world "$(basename -- "$world" .yaml)")
+    done
+    if [[ -n "$isaac_root" ]]; then
+        for world in "$isaac_root"/modules/*/source/exts/dsor.worlds.*/; do
+            [[ -d "$world" ]] || continue
+            world="${world%/}"
+            check_args+=(--isaac-world "${world##*/dsor.worlds.}")
+        done
+    fi
+    [[ -z "$sim" ]] || check_args+=(--sim "$sim")
+
+    # The reader runs in the farol2 environment (it needs PyYAML) and gets
+    # the scenario on stdin, so the file may be outside the workspace.
+    local rendered
+    rendered="$(
+        farol_env_exec -- python3 -c "$(<"$SCRIPT_DIR/farol-scenario")" \
+            --file "$(basename -- "$file")" "${check_args[@]}" <"$file"
+    )" || exit 1
+
+    local line simulator="" world="" isaac_json="" current="" speedup="" vehicles=()
+    while IFS= read -r line; do
+        case "$line" in
+            "simulator "*) simulator="${line#simulator }" ;;
+            "world "*) world="${line#world }" ;;
+            "isaac-json "*) isaac_json="${line#isaac-json }" ;;
+            "builtin-current "*) current="${line#builtin-current }" ;;
+            "builtin-speedup "*) speedup="${line#builtin-speedup }" ;;
+            "vehicle "*) vehicles+=("${line#vehicle }") ;;
+        esac
+    done <<<"$rendered"
+    [[ -n "$simulator" && ${#vehicles[@]} -gt 0 ]] || farol_die "could not read scenario $file"
+
+    add_window() { window_names+=("$1"); window_commands+=("$2"); }
+    local domain="${ROS_DOMAIN_ID:-0}" current_speed current_angle world_file
+    if [[ "$simulator" == isaac ]]; then
+        [[ -n "$isaac_root" ]] ||
+            farol_die "set FAROL_ISAAC_ROOT to your Farol-Isaac checkout, e.g. export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac"
+        local isaac_launcher="$isaac_root/tools/farol_docker.sh"
+        [[ -x "$isaac_launcher" ]] || farol_die "FAROL_ISAAC_ROOT=$isaac_root has no tools/farol_docker.sh"
+        printf '%s\n' "$isaac_json" >"$dir/isaac.json"
+        add_window isaac "$(quote "$isaac_launcher" "${isaac_docker_args[@]}" launch \
+            "${isaac_launch_args[@]}" "$dir/isaac.json")"
+    else
+        ((${#isaac_docker_args[@]} + ${#isaac_launch_args[@]} == 0)) ||
+            farol_die "--headless, --livestream and --dev apply to Isaac Sim only"
+        # The launchers read the installed world.
+        for world_file in "$root/install/farol2_sim/share/farol2_sim/worlds/$world.yaml" \
+            "$root/install/share/farol2_sim/worlds/$world.yaml"; do
+            [[ -f "$world_file" ]] && break
+        done
+        [[ -f "$world_file" ]] ||
+            farol_die "world $world is not installed yet; build it with: farol build sim"
+        IFS=' ' read -r current_speed current_angle <<<"$current"
+        add_window world "$(quote "$CLI_BIN" env run --name "${PREFIX}${session}-world" -- \
+            ros2 launch farol2_bringup start_world.launch.py \
+            "ros_domain_id:=$domain" "world:=$world" "speedup:=$speedup")"
+    fi
+
+    local vehicle_name vehicle_id config cpf north east down yaw window launch script
+    for line in "${vehicles[@]}"; do
+        IFS=' ' read -r vehicle_name vehicle_id config cpf north east down yaw <<<"$line"
+        window="$vehicle_name$vehicle_id"
+        if [[ "$simulator" == isaac ]]; then
+            launch=(ros2 launch farol2_bringup start_farol2.launch.py
+                "vehicle_name:=$vehicle_name" "vehicle_id:=$vehicle_id"
+                "config_to_use:=$config" use_sim_time:=true)
+        else
+            launch=(ros2 launch farol2_bringup start_vehicle_sim.launch.py
+                "vehicle_name:=$vehicle_name" "vehicle_id:=$vehicle_id"
+                "config_to_use:=$config" "ros_domain_id:=$domain" "world:=$world"
+                "current_speed:=$current_speed" "current_angle:=$current_angle"
+                "initial_position:=[$north,$east,$down]" "initial_yaw:=$yaw")
+        fi
+        if [[ "$cpf" == - ]]; then
+            launch+=(cpf:=false)
+        else
+            launch+=(cpf:=true "cpf_fleet:=$cpf")
+        fi
+        # Isaac Sim takes about a minute to boot: start once its clock runs.
+        script="echo 'Waiting for /clock from the simulator...'
+ros2 topic echo --once /clock rosgraph_msgs/msg/Clock >/dev/null || exit
+exec $(quote "${launch[@]}")"
+        add_window "$window" "$(quote "$CLI_BIN" env run \
+            --name "${PREFIX}${session}-${window}" -- bash -c "$script")"
+    done
+    add_window shell "$(quote "$CLI_BIN" env shell)"
+}
+
+# Creates the tmux session: one window per entry of window_names, running the
+# matching entry of window_commands.
+start_session() {
+    local root="$1" dir="$2" attach="$3"
+    local names=("${window_names[@]}") commands=("${window_commands[@]}") window
+
+    # Keep the previous run's logs for one more run.
+    if [[ -d "$dir/logs" ]]; then
+        rm -rf -- "${dir:?}/logs.prev"
+        mv -- "$dir/logs" "$dir/logs.prev"
+    fi
+    mkdir -p "$dir/logs"
+    rm -rf -- "${dir:?}/status"
+    mkdir -p "$dir/status"
+
+    local env_args=(-e "FAROL_SESSION=$session" -e "FAROL_SESSION_DIR=$dir" -e "COLCON_ROOT=$root")
+    local variable
+    for variable in "${SESSION_VARIABLES[@]}"; do
+        env_args+=(-e "$variable=${!variable:-}")
+    done
+
+    # Each window starts as a placeholder, so its options and log are in
+    # place before the real command prints anything or exits.
+    local i target
+    for i in "${!names[@]}"; do
+        window="${names[$i]}"
+        if ((i == 0)); then
+            tmx new-session -d -s "${PREFIX}${session}" -n "$window" -c "$root" \
+                "${env_args[@]}" 'sleep infinity'
+        else
+            tmx new-window -d -t "$(target_session):" -n "$window" -c "$root" 'sleep infinity'
+        fi
+        target="$(target_window "$window")"
+        tmx set-option -w -t "$target" remain-on-exit on
+        tmx pipe-pane -t "$target" -o "cat >> $(printf '%q' "$dir/logs/$window.log")"
+        tmx respawn-pane -k -t "$target" bash -c "$WINDOW_WRAPPER" farol-window \
+            "$window" "${commands[$i]}" "$dir/status/$window"
+    done
+
+    printf 'Started session %s: %s\n' "$session" "$(join "${names[@]}")"
+    printf 'Logs: %s/logs/\n' "$dir"
+    if [[ "$attach" == true && -t 0 && -t 1 ]]; then
+        attach_session "${names[0]}"
+    fi
+    printf 'Open it with: farol attach\n'
+}
+
+cmd_status() {
+    local dir
+    dir="$(session_dir)"
+    printf 'Session %s   (logs: %s/logs/)\n' "$session" "$dir"
+    local window dead status
+    while IFS=$'\t' read -r window dead; do
+        if [[ "$dead" != 1 ]]; then
+            printf '  %-20s running\n' "$window"
+        elif [[ -f "$dir/status/$window" ]]; then
+            status="$(<"$dir/status/$window")"
+            printf '  %-20s exited (status %s)\n' "$window" "$status"
+        else
+            # Killed before it could record a status (SIGKILL).
+            printf '  %-20s exited (killed)\n' "$window"
+        fi
+    done < <(tmx list-panes -s -t "$(target_session)" -F $'#{window_name}\t#{pane_dead}')
+}
+
+cmd_logs() {
+    local window="" follow=false lines=200
+    while (($#)); do
+        case "$1" in
+            -f|--follow) follow=true ;;
+            -n) shift; lines="${1:-}" ;;
+            -*) farol_die "unknown option for logs: $1" ;;
+            *) window="$1" ;;
+        esac
+        shift
+    done
+    [[ "$lines" =~ ^[0-9]+$ ]] || farol_die "-n needs a number of lines"
+    local dir="$logs_dir"
+    if [[ -z "$window" ]]; then
+        printf 'Logs of session %s in %s/logs/:\n' "$session" "$dir"
+        ls -- "$dir/logs"
+        return
+    fi
+    local log="$dir/logs/$window.log"
+    [[ -f "$log" ]] || farol_die "no log for window '$window' in $dir/logs/"
+    if [[ "$follow" == true ]]; then
+        exec tail -n "$lines" -f -- "$log"
+    fi
+    exec tail -n "$lines" -- "$log"
+}
+
+cmd_down() {
+    local dir windows=()
+    dir="$(session_dir)"
+    # Reverse order: processes started later (vehicles) stop before the
+    # ones they depend on (simulator).
+    mapfile -t windows < <(session_windows | tac)
+    stop_windows "${windows[@]}"
+    tmx kill-session -t "$(target_session)"
+    printf 'Session %s ended. Logs: %s/logs/\n' "$session" "$dir"
+}
+
+# --session may appear anywhere after the command.
+opt_session=""
+args=()
+cmd="${1:-help}"
+(($#)) && shift
+while (($#)); do
+    case "$1" in
+        --session|-s) shift; opt_session="${1:-}"; [[ -n "$opt_session" ]] || farol_die "--session needs a name" ;;
+        --session=*) opt_session="${1#--session=}" ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
+set -- "${args[@]}"
+
+case "$cmd" in
+    help|--help|-h) print_help; exit 0 ;;
+esac
+require_tmux
+
+case "$cmd" in
+    up) cmd_up "$@" ;;
+    status) resolve_session; cmd_status ;;
+    attach) resolve_session; attach_session "$@" ;;
+    logs)
+        # An ended session's logs are still in the workspace: name it.
+        requested="${opt_session:-${FAROL_SESSION:-}}"
+        requested="${requested#"$PREFIX"}"
+        if [[ -n "$requested" ]] && ! session_exists "$requested"; then
+            session="$requested"
+            logs_dir="$(farol_workspace_root_or_die)/.farol/sessions/$session"
+            [[ -d "$logs_dir" ]] || farol_die "no running or ended session named '$session' in this workspace"
+        else
+            resolve_session
+            logs_dir="$(session_dir)"
+        fi
+        cmd_logs "$@"
+        ;;
+    stop|start|restart)
+        (($#)) || farol_die "usage: farol $cmd WINDOW..."
+        resolve_session
+        for window in "$@"; do require_window "$window"; done
+        case "$cmd" in
+            stop) stop_windows "$@" ;;
+            start) start_windows "$@" ;;
+            restart) stop_windows "$@"; start_windows "$@" ;;
+        esac
+        ;;
+    down) resolve_session; cmd_down ;;
+    *) farol_die "unknown session command: $cmd" ;;
+esac

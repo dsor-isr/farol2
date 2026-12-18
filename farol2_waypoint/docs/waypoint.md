@@ -1,42 +1,56 @@
-# waypoint node
+# Waypoint controllers
 
-## In a nutshell
-The waypoint node takes in the filtered state of the vehicle, as well as the *Flag* topic (see [here](README.md) for more information). It calculates and outputs the desired references to make the vehicle converge to the specified waypoint.
+See the [README](../README.md) and [service reference](sendWpType1.md).
 
-## Diagram
-![waypoint Diagram](img/waypoint.png)
+## Standard and loose
 
-## Subscribers
-| Subscribers | msg type | Purpose |
-| --- | --- | --- |
-| /#vehicle#/Flag | [std_msgs/Int8](http://docs.ros.org/en/api/std_msgs/html/msg/Int8.html) | Flag that determines teh state of the vehicle (idle, following waypoint, path, etc.) |
-| /#vehicle#/nav/filter/state | [auv_msgs/NavigationStatus](https://github.com/oceansystemslab/auv_msgs/blob/1faaddd7ee6e9c2c9869e3d8dcff92bb56c2fce4/msg/NavigationStatus.msg) | Filtered state of the vehicle |
+For distance d outside `cdist`, the unsuppressed surge is
+`ku * asin((d-cdist)/(abs(d-cdist)+ks)) * 2/pi`. Positive `ks` controls how gently
+it approaches the speed scale `ku`; heading error then reduces forward motion.
+The bearing-to-target heading is published in degrees. Inside the arrival radius,
+surge is zero and the previous heading reference is retained. This is a radius
+hold, not a drift-free station-keeping controller.
 
-## Publishers
-| Publishers | msg type | Purpose |
-| --- | --- | --- |
-| /#vehicle#/ref/surge | [std_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Surge reference for vehicle to follow |
-| /#vehicle#/ref/sway | [std_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Sway reference for vehicle to follow |
-| /#vehicle#/ref/yaw | [std_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Yaw reference for vehicle to follow |
-| /#vehicle#/ref/yaw_rate | [std_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Yaw rate for vehicle to follow |
-| /#vehicle#/Flag | [std_msgs/Int8](http://docs.ros.org/en/api/std_msgs/html/msg/Int8.html) | Flag that determines teh state of the vehicle (idle, following waypoint, path, etc.) |
+Loose control additionally bounds heading-reference change using `speed_turn`
+in degrees/s and the configured period. A new controller begins with zero heading
+output, so the first turn is limited from that reference rather than the measured
+heading. The `turn_radius_flag` affects standard only: true selects a fixed 0.5
+surge multiplier. Loose/heading ignore that flag.
 
-## Services
-| Services | msg type | Purpose |
-| --- | --- | --- |
-| /#vehicle#/controls/send_wp_standard | [waypoint/sendWpType1](sendWpType1.md) | Sends the waypoint position in x and y |
-| /#vehicle#/controls/send_wp_loose | [waypoint/sendWpType1](sendWpType1.md) | Sends the waypoint position in x and y, while limiting the yaw rate to achieve larger turns |
-| /#vehicle#/controls/send_wp_heading | [waypoint/sendWpType1](sendWpType1.md) | Send the waypoint position in x and y, as well as the a specific final yaw reference |
+With `open_loop=true`, standard instead commands x=0.3 while outside the radius,
+independent of the distance and heading scaling. This is an RPM fraction only if
+the inner loop is already in open-loop mode; otherwise it is interpreted as
+velocity. Loose and heading ignore this setting. The node never calls set_modes.
 
-## Parameters
-| Parameters | type | Default | Purpose |
-| --- | --- | --- | --- |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/cdist | float | 1.5 | Distance to waypoint to consider the vehicle reached it |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/delta_t | float | 5.0 | Time it takes to traverse to the defined waypoint |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/type1/gains/ku | float | 1.0 | *u* gain for loose waypoint control |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/type1/gains/ks | float | 4.0 | *s* gain for loose waypoint control |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/type1/gains/speed_turn | float | 5.0 | Max yaw rate to saturate for the loose waypoint turn |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/type2/gains/k1 | float | 0.05 | *k1* gain for standard waypoint control |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/type2/gains/k2 | float | 0.1 | *k2* gain for standard waypoint control |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/type2/gains/k3 | float | 0.1 | *k3* gain for standard waypoint control |
-| /#vehicle#/controls/outer_loops_controllers/waypoint/node_frequency | float | 10.0 | Working frequency of the node |
+## Position plus heading
+
+Heading control applies `k1/k2` to tanh-saturated position errors after the
+implemented yaw rotation, producing independently commanded surge/sway. Inside
+`cdist` both are zero. Yaw rate is `-k3 * wrapped_yaw_error_degrees`, including
+inside the arrival radius. Request yaw and navigation yaw use degrees, while the
+wrapped calculation uses radians. The heading vehicle must support both force
+axes and yaw-rate control.
+
+The current position-error rotation uses the positive-yaw matrix directly.
+Verify its response for the intended frame/vehicle in simulation; this pass does
+not change that legacy law. Changing services reconstructs the controller and
+clears its internal reference history. Switching between yaw-rate and heading
+outputs also depends on the inner loop expiring the old rate command before
+attitude fallback can take ownership.
+
+## Feedback and stopping
+
+No readiness, freshness or finiteness gate is applied before control. The
+initial retained state is zero until navigation arrives; a service can start
+against it. Valid navigation and compatible modes are therefore prerequisites,
+not service-validated conditions. There is no explicit reached message, automatic
+idle transition or controller timeout. Mission status different from 4 stops the
+timer; sentinel stop also publishes idle. Stopping leaves old references to
+expire through the inner-loop timeout.
+
+## Original interface diagram
+
+![Original waypoint interface diagram](img/waypoint.png)
+
+The retained diagram uses legacy Flag/topic names. Use the README for current
+ROS 2 message types, vector references and mission_status naming.

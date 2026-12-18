@@ -1,0 +1,6 @@
+# One Medusa (myellow) in Isaac Sim's calm sample basin.
+world: sample.contained_calm
+simulator: isaac
+vehicles:
+  - name: myellow
+    yaw: 90

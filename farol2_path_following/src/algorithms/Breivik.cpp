@@ -1,8 +1,10 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "Breivik.h"
 
 /* The constructor for the Aguiar Path Following Controller */
-Breivik::Breivik(rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-                 rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub, 
+Breivik::Breivik(rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+                 rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
                  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub, 
                  double delta_h) {
 
@@ -114,11 +116,16 @@ void Breivik::publish_private(){
   std_msgs::msg::Float32 msg;
     
   /* Publish the control references */
-  msg.data = this->desired_surge_;
-  this->surge_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = this->desired_surge_;
+  velocity_ref.y = std::numeric_limits<double>::quiet_NaN();
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
   
-  msg.data = farol2_utils::rad2deg(farol2_utils::wrapTo2Pi(this->desired_yaw_));
-  this->yaw_pub_->publish(msg);
+  geometry_msgs::msg::Vector3 yaw_ref;
+  yaw_ref.x = yaw_ref.y = std::numeric_limits<double>::quiet_NaN();
+  yaw_ref.z = farol2_utils::rad2deg(farol2_utils::wrapTo2Pi(this->desired_yaw_));
+  yaw_pub_->publish(yaw_ref);
 
   /* Publish the virtual targets value */
   msg.data = this->gamma_;

@@ -53,11 +53,15 @@ def _launch(context, *args, **kwargs):
       'vehicle_id': vehicle_id,
       'config_to_use': config_to_use,
       'use_sim_time': 'false',
+      'cpf': LaunchConfiguration('cpf'),
+      'cpf_fleet': LaunchConfiguration('cpf_fleet'),
     }.items()
   )
 
   # Keep vehicle_id in context so ros2 launch tooling can report it.
-  return [SetLaunchConfiguration('vehicle_id', vehicle_id), drivers, farol_stack]
+  return [SetLaunchConfiguration('vehicle_id', vehicle_id), 
+          # drivers, 
+          farol_stack]
 
 
 def generate_launch_description():
@@ -87,6 +91,9 @@ def generate_launch_description():
     vehicle_name_arg,
     vehicle_id_arg,
     config_to_use_arg,
+    DeclareLaunchArgument('cpf', default_value='true',
+      description='Launch cooperative path following (initially stopped).'),
+    DeclareLaunchArgument('cpf_fleet', default_value='medusas'),
     OpaqueFunction(function=_launch),
   ])
 

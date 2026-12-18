@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="160 160 960 960" role="img" aria-label="Farol lighthouse logo">
+  <title>Farol</title>
+  <path fill="#F4C54C" d="M520 322 1046 244c23-3 42 13 42 38v112c0 23-17 40-39 37L520 358Z"/>
+  <path fill="#D94D46" d="M330 444h226l118 558c7 31-16 58-49 58H249c-32 0-56-28-49-59Z"/>
+  <path fill="#DADDDD" d="M283.321 644h314.973l30.24 143H249.946Z"/>
+  <path fill="#D94D46" d="M415 205q28-21 56 0l83 64q14 12 6 24-5 8-17 8H344q-13 0-18-11-5-10 6-19Z"/>
+  <rect x="354" y="293" width="181" height="126" rx="28" fill="#F4C54C"/>
+  <rect x="287" y="388" width="309" height="69" rx="34.5" fill="#44545A"/>
+</svg>

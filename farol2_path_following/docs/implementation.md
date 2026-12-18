@@ -1,67 +1,43 @@
-# Path Following Implementation
-A package that implements the differente path following algorithm described in the literature.
+# Extending path following
 
-By default we provide several algorithms, from Line of Sight (LOS-Fossen) to more sophisticated ones such as Lapierre.
+See the [consumer README](../README.md), [controllers](controllers.md) and
+[interfaces](path_following.md) for current behavior. The original class/service
+illustrations are retained below; some show older signatures and names.
 
-**Authors:**
-- Marcelo Jacinto
-- João Quintas
-- João Cruz
-- Hung Tuan
+## Controller contract
 
-**Maintainer:** Marcelo Jacinto
+Each controller inherits `PathFollowing`, receives shared vehicle/path state and
+implements `callPFController(dt)`, `publish_private`, `start`, `stop`, `reset` and
+`setPFGains`. `stop()` reports completion; it does not cancel the ROS timer.
+`resetVirtualTarget` is optional and its base implementation succeeds without
+changing anything. Base `publish()` also publishes PFDebug.
 
-**Email:** marcelo.jacinto@tecnico.ulisboa.pt
+![Controller class contract](img/path_following_class.png)
 
-**Creation Date:** April/2021
+Controllers receive their required publishers and planning-mode client in their
+constructor. This allows different outputs and progress modes without making every
+controller publish every reference. Virtual-target controllers seed gamma;
+closest-point controllers request planning mode through their client.
 
-**Version:** 1.0.0
+![Original Aguiar class example](img/aguiar_pf.png)
 
-**Last Update:** April/2021
+## Node integration
 
-## Path Following
-We start by providing a set of path following algorithms. Each algorithm inherits the class **PathFollowing**. As we see, every algorithm, even though different is implemented in the same structured manner. Some control *surge* and *yaw*. Others control *yaw rate* and other control *sway*. Some use the *closest point to the path* in the computations, and some use an *adptive virtual target*.
+Add the algorithm source to CMake, create its construction method, register its
+selection in `switchController`, and add a Trigger service plus launch remapping.
+Declare/read all required gain settings and add them to the template. Publish
+complete Vector3 references with NaN for unused axes, converting radians to the
+inner-loop degree convention exactly once.
 
-The number of algorithms implemented is expected to grow with time. To see all the current path following algorithms implemented check the provided classes API. Here is an example of some of them provided (see image bellow).
-![Path Following](img/path_following.png)
+![Original selection services](img/path_services.png)
 
-In order to implement a path following algorithm must implement the method *callPFController* where the actual control law implementation is done.
+Selection while running is rejected. Reconstruction clears publishers and old
+controller state; failure leaves no selected controller. UpdateGains must document
+its exact positional vector and validation. Keep constructor and runtime setter
+semantics consistent, including initialization of all gains.
 
-The *publish* method serves the purpose of publishing the relevant control signals to the relevant topics (received in the constructor of the concrete path following we are implementing - more on that later).
+![Original Breivik construction example](img/service_example.png)
 
-The *start*, *stop* and *reset* methods are auxiliar and their names I believe are self explanatory.
-
-The *setPFgains* is used to receive a vector of gains and map to controller gains (which might be different for each controller).
-![Path Following](img/path_following_class.png)
-
-Bellow we show a particular example applied to the **Aguiar** controller. The constructor of this class receives the controller gains and the 3 publishers:
-- A surge publisher
-- A yaw rate publisher
-- A rabbit publisher (virtual target)
-
-The reason we pass ROS publishers or services as arguments (and we are not able to provide the same level of abstraction as in paths) is that every controller migh publish different kinds of references signals. On the paths class the published data is all the same. 
-![Aguiar Class](img/aguiar_pf.png)
-
-In Aguiar's case, since the mode of operation required for the path is the default (given a gamma, publish path data), we only need to publish at start (in start method) the initial gamma (in order to initiate the loop in which the path sends us data back).
-
-For example, in Fossen's case, since the mode of operation is closest point, we need to receive in the constructor the service used to change the mode of operatin of the path (and call it in the start method).
-
-I invite you to checkout the *start* method in these 2 implementations to understand the conceptual differences.
-
-## How to interface with ROS
-We have already got a glimpse on how to interface with ROS. We pass as arguments to the constructor of the class the publishers that we need.
-
-Similar to the **paths** class, we also have services to change between controllers. One service for each controller. Furthermore we also develop one callback for each service (see image bellow).
-![Path Services](img/path_services.png)
-
-In order to implement a service we can use the picture bellow as a blueprint. It is almost always the same. We only need to:
-
-- clear the previous control 
-- define a set of publishers
-- save the publisher into the publisher vector (this step is import as this vector is cleared every time we change between controllers). The old publishers are de-registered
-- we read the controller gains from the parameter server
-- instantiate the controller node we desired
-- return success!
-
-Bellow we provide a sample implementation applied to the case of Breivik algorithm.
-![Service Example](img/service_example.png)
+The diagrams illustrate the original extension pattern; use current ROS 2 source
+for signatures, publisher types and remappings. Test startup negotiation,
+controller construction, reference units, reset behavior and end-of-path handoff.

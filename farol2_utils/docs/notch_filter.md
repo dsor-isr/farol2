@@ -33,7 +33,7 @@ public:
 - `Q`: quality factor (higher `Q` -> narrower notch)
 - `use_fixed_Ts`:
   - `false`: variable-step mode, `step(x, dt)` uses runtime `dt`
-  - `true`: fixed-step mode, filter always uses configured `Ts` and ignores `dt`
+  - `true`: fixed-step mode, `step(x)` uses configured `Ts`; the two-argument form currently uses its supplied `dt`
 - `Ts`: fixed sampling period [s] used when `use_fixed_Ts=true`
 - `dt`: runtime sampling period [s], with `fs = 1/dt`
 
@@ -44,11 +44,11 @@ public:
   - `use_fixed_Ts=true` and `Ts <= 0`
 - `step` throws:
   - `std::runtime_error` if called before `configure`
-  - `std::invalid_argument` when `dt <= 0`
+  - `std::invalid_argument` for negative `dt` (zero is not reliably rejected; see below)
   - `std::invalid_argument` when `f0 >= fs/2`
 
 Step options:
-- `step(x, dt)`: always available (uses fixed `Ts` when fixed mode is active)
+- `step(x, dt)`: uses the supplied `dt`, including when fixed mode is configured
 - `step(x)`: convenience overload for fixed-step mode only (`use_fixed_Ts=true`)
 
 ## Theory
@@ -86,7 +86,7 @@ Normalized by `a0` in implementation.
 
 ### Runtime sequence per sample
 1. validate configuration and runtime `dt`
-1. select `dt_used = use_fixed_Ts ? Ts : dt`
+1. use supplied `dt` (the one-argument overload supplies configured Ts)
 1. compute `fs = 1/dt_used` and Nyquist guard
 1. update coefficients for current `fs`
 1. compute `yk` from biquad equation
@@ -117,3 +117,12 @@ for (double x : signal) {
 - Increase `Q` for more selective rejection.
 - Very high `Q` can increase transient ringing sensitivity.
 - Ensure `f0` safely below Nyquist for expected `dt` jitter range.
+
+## Current edge cases
+
+Always supply a finite positive sampling interval. The implementation computes
+`fs=1/dt` before validation, so zero dt is not rejected as intended; the existing
+`RejectsInvalidParametersAndUsage` test exposes this. Also, the two-argument step
+does not substitute fixed Ts despite the header's comment. Use `step(x)` in fixed
+mode, or provide the intended interval explicitly. These are existing runtime
+limits, preserved during the documentation update.

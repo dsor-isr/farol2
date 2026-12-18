@@ -1,47 +1,55 @@
-# sample_and_hold
+# Sample and hold
 
-## Purpose
+`sample_and_hold` is the implicit first navigation stage. It centralizes sensor
+mount compensation, validity checks and unit conversion. See the [README](../README.md)
+and [pipeline timing/initialization](pipeline.md).
 
-`sample_and_hold` is the first stage of the `farol2_nav` pipeline (implemented by `SampleAndHoldFilter`).
+## Sensor mapping
 
-Its role is to map raw measurements into the shared navigation state with minimal processing, so downstream filters can focus only on refinement.
+The target body frame is `frame_prefix + base_link`. Sensor headers identify
+their mounted frame; static TF supplies its rotation and position in the body.
 
-## What it does
+| Input | Processing |
+| --- | --- |
+| IMU | Convert NED-referenced sensor orientation to body-to-NED attitude. Rotate angular velocity to body axes and convert rad/s to degrees/s. |
+| GNSS | Require a fix and valid latitude/longitude. Convert via GeographicLib UTM/UPS, subtract the rotated mounting offset, then recover body-origin geographic coordinates. Correct finite altitude separately. |
+| Direct UTM | x=northing, y=easting, z=zone (integer 0–60). Subtract mounting offset. Overrides GNSS UTM coordinates within a tick; does not itself update geographic coordinates. |
+| Ground/water velocity | Rotate sensor-origin velocity to body axes and subtract the angular lever-arm contribution. Each stream has independent retention/timestamp checks. |
+| Depth | Subtract sensor NED-down mounting offset from depth. |
+| Altimeter | Accept finite range within message min/max limits. Store directly, without tilt or mounting-height correction. |
+| RPM / surface angles | Accept a nonempty finite array; retain ordering and angle units of degrees. |
 
-- Copies GNSS latitude/longitude to state.
-- Converts valid lat/lon to UTM (GeographicLib) and fills northing/easting/zone.
-- Accepts direct `ned_utm` updates (overrides UTM position channels when present).
-- Copies velocity over ground (NED) and velocity through water (body).
-- Copies depth and altimeter.
-- Converts IMU quaternion to roll/pitch/yaw and IMU angular velocity to deg/s.
+For sensor-origin velocity $v_s$ in sensor axes,
 
-## Why it matters in the pipeline
+$$
+v_b=R_{bs}v_s-\omega_b\times p_{bs},
+$$
 
-- It provides a deterministic baseline state every tick.
-- It centralizes sensor-to-state mapping in one place.
-- It allows other filters to read state values instead of duplicating sensor parsing.
+where $p_{bs}$ is sensor position in the body and $\omega_b$ is body angular
+velocity in rad/s. **Both** velocity inputs use this convention. A source already
+reporting body-origin velocity must identify the body frame.
 
-In practice, this acts like a sample-and-hold stage: each tick uses the latest available measurements and holds values when no fresh measurement arrives.
+IMU orientation/rate are accepted independently. Covariance entry `[0]` of −1
+marks that part unavailable. Orientation additionally needs a finite nonzero
+quaternion, which is normalized. An IMU initializer needs both parts valid in
+the same sample. Position-offset correction needs valid attitude unless the
+sensor is exactly colocated with the body origin. Velocity lever-arm correction
+needs valid angular velocity unless its offset is exactly zero.
 
-## Inputs used
+Empty sensor frame names or unavailable transforms cause an identity-transform
+fallback; missing nonempty transforms also warn. Lookup retries until successful,
+then caches the mount. Ensure mounting TF is available before relying on
+initialization: fallback can accept an uncompensated sample.
 
-- `gnss`
-- `ned_utm`
-- `velocity_over_ground`
-- `velocity_through_water`
-- `depth`
-- `altimeter`
-- `imu`
+## Retention and initialization
 
-## Outputs affected in shared state
+`plugins.sample_and_hold.initializer_measurements` defaults to `measurements`.
+Every listed source must be accepted once before state publication. Afterward,
+accepted fields persist without a general timeout. Invalid updates retain prior
+values; never-observed channels remain NaN or empty arrays. Measurement covariance
+is not propagated by this stage.
 
-- Position: latitude, longitude, northing, easting, UTM zone
-- Velocities: over-ground NED, through-water body
-- Vertical channels: depth, altimeter
-- Attitude and angular velocity
-
-## Notes
-
-- This filter has no private parameters.
-- Freshness gating is done by `filter_node` before filter execution (timeouts), not inside this filter.
-- It does not estimate hidden states; it only maps measurements.
+Position/velocity flags mark new data for estimators. Ground/water velocity
+reject duplicate/out-of-order nonzero timestamps. Water-sample age is tracked
+for horizontal-filter selection; it does not expire sample-and-hold's stored
+velocity. See [freshness](pipeline.md#freshness-and-output-state).

@@ -1,0 +1,77 @@
+# Builds the documentation website and publishes it to GitHub Pages.
+#
+#   push to dev       -> build + deploy to https://dsor-isr.github.io/farol2/
+#                        (broken links are reported as warnings, not blocking)
+#   pull request      -> build with --strict, so broken links are caught at review
+#   manual run        -> build, and deploy when run on dev
+#
+# To publish from a different branch (e.g. main), change "dev" in the push trigger
+# and the two `if:` lines, and the allowed branch in
+# Settings -> Environments -> github-pages -> Deployment branches.
+#
+# One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+
+name: Documentation
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "**.md"
+      - "**/docs/**"
+      - "docs/**"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DISABLE_MKDOCS_2_WARNING: "true"
+  NO_MKDOCS_2_WARNING: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+
+      - name: Install documentation tools
+        run: pip install -r docs/requirements.txt
+
+      - name: Build site
+        run: mkdocs build ${{ github.event_name == 'pull_request' && '--strict' || '' }}
+
+      - name: Upload site
+        if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

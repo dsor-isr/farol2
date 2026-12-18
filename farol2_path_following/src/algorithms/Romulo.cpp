@@ -1,9 +1,11 @@
+#include <limits>
+#include <geometry_msgs/msg/vector3.hpp>
 #include "Romulo.h"
 
 /* Constructor for the Romulo class */
 Romulo::Romulo(std::vector<double> gains, 
-               rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-               rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr sway_pub, 
+               rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+               rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr sway_pub,
                rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub) :  
   surge_pub_(surge_pub), 
   sway_pub_(sway_pub),
@@ -92,13 +94,13 @@ void Romulo::callPFController(double dt) {
 /* Method to publish the data from the path following */
 void Romulo::publish_private() {
   std_msgs::msg::Float32 msg;
-  
-  /* Publish the control references */
-  msg.data = this->desired_surge_;
-  this->surge_pub_->publish(msg);
 
-  msg.data = this->desired_sway_;
-  this->sway_pub_->publish(msg);
+  /* Publish the control references */
+  geometry_msgs::msg::Vector3 velocity_ref;
+  velocity_ref.x = this->desired_surge_;
+  velocity_ref.y = this->desired_sway_;
+  velocity_ref.z = std::numeric_limits<double>::quiet_NaN();
+  surge_pub_->publish(velocity_ref);
 
   /* Publish the virtual targets value */
   msg.data = this->gamma_;
@@ -128,7 +130,7 @@ bool Romulo::stop() {
 
 /* Method to reset all the algorithm data when the path following restarts */
 bool Romulo::reset() {
-  
+
   /* Reset the velocity references */
   this->desired_surge_ = 0.0;
   this->desired_sway_ = 0.0;
@@ -143,7 +145,7 @@ bool Romulo::reset() {
 
 /* Method to reset the virtual target of the vehicle (gamma) */
 bool Romulo::resetVirtualTarget(float value) {
-  
+
   /* Reset the virtual target */
   this->gamma_ddot_ = 0.0;
   this->gamma_dot_ = 0.0;

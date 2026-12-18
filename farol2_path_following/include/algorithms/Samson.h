@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include "PathFollowing.h"
 
@@ -37,8 +38,8 @@ class Samson : public PathFollowing {
      * to be the closest point
      */
     Samson(double k1, double k2, double k3, double theta, double k_delta, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub, 
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub,
            rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client);
     
     /**
@@ -118,8 +119,8 @@ class Samson : public PathFollowing {
     /**
      * @brief ROS publishers to publish the data
      */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub_;
     
     /**
      * @brief ROS service to use the closest point to the path 

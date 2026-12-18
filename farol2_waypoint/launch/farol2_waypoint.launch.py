@@ -68,7 +68,7 @@ def generate_launch_description():
   
   waypoint_node = Node(
     package='farol2_waypoint',
-    namespace=PathJoinSubstitution([vehicle_ns, 'control', 'waypoint']),
+    namespace=PathJoinSubstitution([vehicle_ns]),
     executable='waypoint_node',
     name='waypoint',
     output='screen',
@@ -79,14 +79,14 @@ def generate_launch_description():
       ('state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
       # Publishers
       ('turn_radius_flag', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/turn_radius_flag')]),
-      ('yaw_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/yaw')]),
-      ('yaw_rate_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/yaw_rate')]),
-      ('u_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/surge')]),
-      ('v_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/sway')]),
+      ('yaw_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/attitude')]),
+      ('yaw_rate_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/angular_velocity')]),
+      ('u_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/velocity')]),
+      ('v_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/velocity')]),
       # Services
-      ('wp_standard', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/control/waypoint/send_wp_standard')]),
-      ('wp_loose', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/control/waypoint/send_wp_loose')]),
-      ('wp_heading', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/control/waypoint/send_wp_heading')]),
+      ('wp_standard', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/waypoint/send_wp_standard')]),
+      ('wp_loose', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/waypoint/send_wp_loose')]),
+      ('wp_heading', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/waypoint/send_wp_heading')]),
     ]
   )
 

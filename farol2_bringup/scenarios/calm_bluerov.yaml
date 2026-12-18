@@ -1,0 +1,7 @@
+# One BlueROV in Isaac Sim's calm sample basin, starting 1 m deep.
+world: sample.contained_calm
+simulator: isaac
+vehicles:
+  - name: bluerov
+    position: [0, 0, 1]
+    yaw: 90

@@ -15,7 +15,7 @@
   <depend>std_msgs</depend>
   <depend>std_srvs</depend>
   <depend>farol2_interfaces</depend>
-  <depend>farol2_allocation</depend>
+  <depend>geometry_msgs</depend>
   <depend>farol2_utils</depend>
 
 
@@ -24,6 +24,12 @@
   <exec_depend>ros2launch</exec_depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
 
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>launch_ros</test_depend>
+  <test_depend>ament_index_python</test_depend>
+  <test_depend>rclpy</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 
