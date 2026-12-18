@@ -1,61 +1,61 @@
+<div align="center">
+
+<img src="docs/assets/farol-logo.svg" alt="FAROL lighthouse logo" width="140">
+
 # FAROL 2
 
-FAROL 2 is the ROS 2 guidance, navigation and control stack for DSOR-ISR marine
-vehicles. It supports underwater and surface vehicles, with shared controllers,
-vehicle-specific configuration and a built-in motion/sensor simulator.
+**Guidance, navigation and control for DSOR-ISR marine vehicles, on ROS 2.**
 
-This repository targets ROS 2 Jazzy on Ubuntu 24.04. It succeeds the
-[ROS 1 FAROL stack](https://github.com/dsor-isr/farol). Supplied configurations cover
-`bluerov`, `delfim`, `magicelectric`, `mblack`, `mred` and `myellow`; supported
-control axes and sensors differ by vehicle.
+[![Documentation](https://img.shields.io/badge/docs-dsor--isr.github.io%2Ffarol2-3f51b5)](https://dsor-isr.github.io/farol2/)
+[![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314e)](https://docs.ros.org/en/jazzy/)
+[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04-e95420?logo=ubuntu&logoColor=white)](https://releases.ubuntu.com/24.04/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## How the stack fits together
+**[Documentation](https://dsor-isr.github.io/farol2/)** ·
+[Installation](docs/installation.md) ·
+[Running](docs/running.md) ·
+[Contributing](docs/contributing.md)
 
-```mermaid
-flowchart LR
-    IO["Sensors / vehicle simulator"] --> NAV[Navigation]
-    NAV --> PF["Path following / waypoint"]
-    PLAN["Planning: geometry + speed"] --> PF
-    CPF["Cooperative progress"] --> PF
-    PF --> IL["Inner-loop control"]
-    V["Planning: vertical manager"] --> IL
-    IL --> AL["Actuator allocation"]
-    AL --> ACT["Actuators / vehicle simulator"]
-    ACT --> IO
-```
+</div>
 
-Navigation publishes body motion and position. Guidance generates velocity,
-heading or body-rate references; the inner loop turns those into force/torque
-requests. Allocation uses vehicle geometry and actuator models to generate RPM
-and rudder commands. Description supplies the mount/frame tree, bringup connects
-the stack, and CPF optionally synchronizes progress between vehicles.
+FAROL 2 navigates and controls the underwater and surface vehicles of
+[DSOR-ISR](https://isr.tecnico.ulisboa.pt/projects_cat/dsor/), the Dynamical Systems and Ocean
+Robotics group of the Institute for Systems and Robotics. One set of controllers
+runs on every vehicle, each with its own configuration. It succeeds the ROS 1
+[FAROL](https://github.com/dsor-isr/farol) stack.
 
-## Build and run
+## Highlights
 
-Install the [ROS 2 Jazzy development environment](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html),
-colcon and rosdep. GeographicLib and Xacro are also required; rosdep resolves the
-package dependencies. With rosdep initialized and the required GitHub access:
+- **Navigation**: filters that fuse sensor measurements and vehicle models into one navigation state.
+- **Path following**: several controllers to converge to and progress along a path.
+- **Cooperative path following**: vehicles on corresponding paths adjust their speeds to stay together.
+- **Waypoints**: approaches for surge/heading vehicles and position-plus-heading control for fully actuated ones.
+- **Control and allocation**: per-axis PID inner loops, and thruster RPM and rudder commands from vehicle geometry.
+- **Simulation**: scenarios that run in the built-in simulator or Isaac Sim with one command; other simulators can provide the clock and sensors instead.
+- **`farol` command**: build, navigate and operate the workspace from the shell.
+
+**Vehicles:** the Medusa AUVs (`mred`, `myellow`, `mblack`), the BlueROV2 (`bluerov`),
+the DELFIM catamaran (`delfim`) and MagicElectric (`magicelectric`).
+
+## Quick start
+
+Choose how to run FAROL 2:
+
+| | |
+| --- | --- |
+| **Native** | Ubuntu 24.04 with ROS 2 Jazzy: [install natively](docs/installation.md#native). |
+| **Docker** | Any Linux, without installing ROS: [install with Docker](docs/installation.md#docker). |
+| **Apptainer** | Shared machines without root access (planned): [Apptainer](docs/installation.md#apptainer). |
+
+Then run a [scenario](docs/running.md#scenarios): one command starts the
+simulator and every vehicle's stack, each in its own terminal window. The same
+scenario runs in the built-in simulator or in Isaac Sim through
+[Farol-Isaac](https://github.com/dsor-isr/Farol-Isaac):
 
 ```bash
-mkdir -p ~/farol2_ws/src
-cd ~/farol2_ws/src
-git clone --recurse-submodules git@github.com:dsor-isr/farol2.git
-cd ~/farol2_ws
-source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src --ignore-src --rosdistro jazzy -r -y
-colcon build --symlink-install
-source install/setup.bash
+farol up three_medusas_cpf   # three Medusas in the built-in simulator
+farol up expo_3medusa        # three Medusas in Isaac Sim
 ```
-
-Source the workspace in each terminal. Follow the [system bringup guide](docs/system-bringup.md)
-for a simulated vehicle/fleet, external simulator or real-vehicle deployment.
-Simulation uses one shared world clock per ROS domain. Real sensor/actuator
-drivers are integrated separately; the current real launcher leaves driver
-startup to the deployment.
-
-The optional [farol CLI](farol2_cli/README.md) provides workspace, launch, bag and
-other commands. Its [shell setup](farol2_cli/docs/shell-integration.md) replaces the
-old repository-wide bashrc recipe.
 
 ## Packages
 
@@ -75,35 +75,20 @@ old repository-wide bashrc recipe.
 | [farol2_utils](farol2_utils/README.md) | Shared C++ math, filters, validation, parameter and TF helpers. |
 | [farol2_waypoint](farol2_waypoint/README.md) | Horizontal waypoint approaches and position/heading control. |
 
-The vendored `3rd_party/nmea_msgs` submodule supplies upstream NMEA message types.
-Its documentation and license remain upstream-owned.
+[How the stack fits together](docs/architecture.md) shows how they connect.
+The `3rd_party/nmea_msgs` submodule supplies the upstream NMEA message types.
 
-## Configuration and conventions
+## Documentation
 
-Vehicle settings live in `farol2_bringup/config/<vehicle>/<profile>/`; package
-`config/<short_name>.yaml` files are reference templates, not automatic runtime
-defaults. Inner loop, path following, simulation and CPF load profile overrides;
-nav, planning, allocation and waypoint currently load only `default`. Description
-uses Xacro/launch settings; CLI and utilities have their own configuration APIs.
-See [bringup configuration](farol2_bringup/docs/configuration.md).
+The full documentation is at **[dsor-isr.github.io/farol2](https://dsor-isr.github.io/farol2/)**:
+installation, running a system, the theory behind the algorithms, and each package's
+configuration and ROS interfaces. It is built from the Markdown in this repository.
 
-Namespaces normally use vehicle name plus ID, such as `/myellow0/`. Navigation
-uses NED and body forward/right/down axes. Distances are metres; ROS control
-attitude/rate interfaces use degrees/degrees/s, while model/TF calculations
-usually use radians. Each interface reference states its units and exceptions.
-NaN marks unused motion-reference components; zero is an active setpoint.
+## Contributing
 
-`mission_status` coordinates idle (0), waypoint (4) and path following (6).
-State publication does not universally imply fresh underlying measurements;
-read the navigation and controller timeout rules. Path-following controller
-compatibility and legacy limits are listed in its [controller reference](farol2_path_following/docs/controllers.md).
+See the [contribution notes](docs/contributing.md) for the Git workflow,
+documentation layout and validation.
 
-## Documentation and contributions
-
-Start with a package README, then follow its links for theory, parameter meaning
-and detailed interfaces. Keep whole-stack startup in the system guide.
-[Contribution notes](docs/contributing.md) describe the Git workflow, documentation
-layout and validation. The [documentation site](https://dsor-isr.github.io/farol2/)
-publishes the Markdown maintained here.
+## License
 
 FAROL 2 is available under the [MIT license](LICENSE).

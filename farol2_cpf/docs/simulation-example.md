@@ -7,10 +7,10 @@ configuration and interfaces, see the [CPF README](../README.md).
 
 ## Prepare the system
 
-Build and source the workspace, then start the shared world and three-Medusa
-fleet as described in the [system guide](../../docs/system-bringup.md#three-medusa-fleet).
-Use ROS domain 41 and the default fleet name `medusas`. The vehicle stacks should
-be running with simulation time and CPF present but coordination disabled.
+Build the workspace, then start the three-Medusa fleet in ROS domain 41 as
+described in the [running guide](../../docs/running.md#scenarios):
+`ROS_DOMAIN_ID=41 farol up three_medusas_cpf`. The vehicle stacks run with
+simulation time and CPF present but coordination disabled.
 
 ## Load and start the mission
 
@@ -27,9 +27,9 @@ It sets nominal speed to 0.7 m/s, initializes gamma to zero, enables CPF on all
 participants, and starts their path followers. It exits after those requests;
 the vehicle nodes keep running the mission.
 
-The default simulation configurations place the vehicles at the same origin;
-they move onto their respective paths. To start them at different positions,
-set `initial_state.position` in each vehicle's simulation configuration.
+The scenario starts the vehicles together at the world's zero; they move onto
+their respective paths. To start them elsewhere, set each vehicle's `position`
+in [three_medusas_cpf.yaml](../../farol2_bringup/scenarios/three_medusas_cpf.yaml).
 
 ## Observe and stop
 
@@ -62,7 +62,7 @@ ROS_DOMAIN_ID=41 ros2 service call /mred0/cooperative/Stop std_srvs/srv/Trigger 
 ## Other vehicle sets and simulators
 
 The fleet launcher and demo script use the fixed names `mred0`, `myellow1`, and
-`mblack2`. For other fleets, use the [external-simulator or vehicle-stack workflow](../../docs/system-bringup.md)
+`mblack2`. For other fleets, use the [external-simulator or vehicle-stack workflow](../../docs/running.md)
 with CPF enabled and matching fleet names. For example, three Yellow vehicles
 can use IDs 0, 1, and 2 with corresponding paths. Load the mission through the
 planning/PF interfaces and follow the

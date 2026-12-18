@@ -24,7 +24,7 @@ Simulation uses the same fixed mounts for thrusters and sensors. See the
 ## Configuration
 
 Select the model through vehicle bringup; see the
-[system guide](../docs/system-bringup.md) for startup. Mounting geometry lives in
+[running guide](../docs/running.md) for startup. Mounting geometry lives in
 [urdf/&lt;vehicle&gt;.xacro](urdf/). Algorithm settings, actuator limits, and physical
 simulation parameters remain in the vehicle's `farol2_bringup` configuration.
 

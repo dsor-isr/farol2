@@ -6,7 +6,7 @@ hide:
 # FAROL 2
 
 **FAROL 2** is the guidance, navigation and control (GNC) stack used by
-[DSOR-ISR](https://dsor.isr.tecnico.ulisboa.pt/) — the Dynamical Systems and Ocean
+[DSOR-ISR](https://isr.tecnico.ulisboa.pt/projects_cat/dsor/) — the Dynamical Systems and Ocean
 Robotics group of the Institute for Systems and Robotics — on its marine vehicles.
 It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 [FAROL](https://github.com/dsor-isr/farol) stack.
@@ -17,17 +17,17 @@ It is built on **ROS 2 Jazzy** and is the successor of the ROS 1
 
     ---
 
-    Install the dependencies, build the workspace and set up the shell helpers.
+    Install natively or with Docker, and build the workspace.
 
-    [:octicons-arrow-right-24: Installation](../README.md)
+    [:octicons-arrow-right-24: Installation](installation.md)
 
 -   :material-play-circle: **Run a system**
 
     ---
 
-    Launch a simulated vehicle or fleet, connect a real vehicle and record data.
+    Run scenarios in the built-in simulator or Isaac Sim, a real vehicle, and record data.
 
-    [:octicons-arrow-right-24: System bringup](system-bringup.md)
+    [:octicons-arrow-right-24: Running FAROL 2](running.md)
 
 -   :material-sigma: **Understand the algorithms**
 
@@ -58,24 +58,7 @@ MagicElectric (`magicelectric`). See
 ## Stack overview
 
 The stack is split into ROS 2 packages, each responsible for one part of the GNC
-loop. The diagram shows the main flow of information between them.
-
-```mermaid
-flowchart LR
-    S["Sensors / simulator<br/>(farol2_sim)"] --> N["Navigation<br/>farol2_nav"]
-    N --> G
-    P["Planning<br/>farol2_planning"] --> G
-    subgraph G["Guidance"]
-        direction TB
-        PF["Path following<br/>farol2_path_following"]
-        CPF["Cooperative PF<br/>farol2_cpf"]
-        WP["Waypoint<br/>farol2_waypoint"]
-        CPF -.-> PF
-    end
-    G --> IL["Inner loops<br/>farol2_inner_loop"]
-    IL --> A["Allocation<br/>farol2_allocation"]
-    A --> T["Thrusters / rudder"]
-```
+loop; [how the stack fits together](architecture.md) shows how they connect.
 
 | Area | Packages |
 | --- | --- |

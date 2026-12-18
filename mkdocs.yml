@@ -24,6 +24,8 @@ strict: false  # CI passes --strict; local `mkdocs serve` stays forgiving
 theme:
   name: material
   language: en
+  logo: assets/farol-logo.svg
+  favicon: assets/farol-logo.svg
   icon:
     repo: fontawesome/brands/github
   palette:

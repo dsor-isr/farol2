@@ -33,7 +33,7 @@ should explain their real configuration API rather than adding empty YAML files.
 
 Do not duplicate YAML examples in package READMEs. Do not put standalone package
 startup recipes in them or their supporting pages; whole-stack startup belongs
-in [the system guide](system-bringup.md). Topic/service usage examples may help
+in [the running guide](running.md). Topic/service usage examples may help
 explain an interface. Use plain language and avoid implementation trivia in the
 main overview.
 

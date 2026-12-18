@@ -1,8 +1,8 @@
 """Assemble the documentation website from the Markdown spread across the repo.
 
 MkDocs runs this script at build time (via the ``gen-files`` plugin). The site is
-built from the top-level ``docs/`` folder; this script adds the root README and
-every package's ``README.md`` and ``docs/`` folder to it, *without* touching the
+built from the top-level ``docs/`` folder; this script adds every package's
+``README.md`` and ``docs/`` folder to it, *without* touching the
 source files, and:
 
 * rewrites relative links so they keep working on the website — links to other
@@ -85,14 +85,17 @@ def is_interface_page(path: str) -> bool:
 site_map: dict[str, str] = {}  # repo-relative source -> site-relative destination
 packages: dict[str, dict] = {}
 
-site_map["README.md"] = "installation.md"
 # Guides: Markdown directly in docs/ (already part of the site; only their links
-# are rewritten). index.md is the landing page.
+# are rewritten). index.md is the landing page; installation.md leads "Getting
+# started". The root README is for GitHub and is not published.
+GUIDE_ORDER = ["running.md", "architecture.md", "conventions.md", "contributing.md"]
 guides = []
 for f in sorted((REPO / "docs").glob("*.md")):
     site_map[rel(f)] = f.name
-    if f.name != "index.md":
+    if f.name not in ("index.md", "installation.md"):
         guides.append(rel(f))
+# The guides above first, in that order; any other guide after them.
+guides.sort(key=lambda g: (GUIDE_ORDER.index(Path(g).name) if Path(g).name in GUIDE_ORDER else len(GUIDE_ORDER), g))
 
 for pkg_dir in sorted(REPO.glob("farol2_*")):
     pkg = pkg_dir.name
@@ -225,7 +228,7 @@ def package_nav(pkg: str) -> list[str]:
 
 def build_nav() -> str:
     nav = ["* [Home](index.md)", "* Getting started"]
-    nav.append(f"    * {nav_link('Installation', 'README.md')}")
+    nav.append(f"    * {nav_link('Installation', 'docs/installation.md')}")
     for g in guides:
         nav.append(f"    * {nav_link(page_title(g), g)}")
     nav.append("* Packages")

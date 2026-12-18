@@ -70,7 +70,7 @@ file**; `config_to_use` does not apply profile overrides.
 Stage pages explain parameters and units. Most settings require a restart. The
 horizontal filter's three `overwrite_*` switches apply live; current/yaw-rate
 noise can be changed through tuning services. Service changes do not save YAML.
-Whole-stack startup is in the [system guide](../docs/system-bringup.md).
+Whole-stack startup is in the [running guide](../docs/running.md).
 
 ## ROS interfaces
 

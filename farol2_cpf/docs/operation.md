@@ -7,7 +7,7 @@ below assume the vehicle stacks are already running. Set the shell's
 
 ## Preparing the fleet
 
-Use the [system guide](../../docs/system-bringup.md) for stack startup. Include
+Use the [running guide](../../docs/running.md) for stack startup. Include
 CPF on each vehicle with bringup's `cpf=true` and a shared `cpf_fleet` name.
 Vehicle model names can differ; vehicle namespaces must be unique in the ROS
 domain and numeric IDs must be unique within the fleet.

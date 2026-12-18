@@ -75,7 +75,7 @@ wide output limits need vehicle-specific tuning.
 The [configuration reference](docs/configuration.md) gives complete defaults,
 channel names, units and dependencies. Configure these at startup; use
 `set_modes` and `change_pid_params` for runtime changes. Service tuning is not
-saved to YAML. Stack startup is covered by the [system guide](../docs/system-bringup.md).
+saved to YAML. Stack startup is covered by the [running guide](../docs/running.md).
 
 ## ROS interfaces
 

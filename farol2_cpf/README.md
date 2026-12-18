@@ -34,7 +34,7 @@ is not loaded automatically. Vehicle ID and clock choice come from bringup and
 take precedence over YAML.
 
 Bringup includes CPF by default; `cpf=false` omits it and `cpf_fleet` selects the
-communication group. See [system startup](../docs/system-bringup.md) for whole-stack
+communication group. See [running guide](../docs/running.md) for whole-stack
 setup and the [three-Medusa example](docs/simulation-example.md) for a mission.
 
 | Parameter | Meaning / default |
