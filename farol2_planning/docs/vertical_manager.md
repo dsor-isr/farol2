@@ -91,9 +91,10 @@ loop inhibit thrust until navigation recovers.
 
 ## Configuration and wiring
 
-Defaults are installed from `config/vertical_manager.yaml`. Vehicle planning
-YAML can override them in a `vertical_manager` node block, just as it configures
-the `paths` node. Parameters are read at startup.
+Each vehicle sets these in the `vertical_manager` block of
+`farol2_bringup/config/<vehicle>/default/planning.yaml`, with
+[config/planning.yaml](../config/planning.yaml) as the reference. A parameter
+left out falls back to the default below. Parameters are read at startup.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |

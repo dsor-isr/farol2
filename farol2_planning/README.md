@@ -46,8 +46,7 @@ Use [config/planning.yaml](config/planning.yaml) as the complete reference for
 `farol2_bringup/config/<vehicle>/default/planning.yaml`. It has separate `paths`,
 `console_parser` and `vertical_manager` blocks. Planning currently loads only the vehicle default file; selected profile
 overrides are not applied.
-The package template is not loaded automatically. The vertical manager additionally
-loads [its installed defaults](config/vertical_manager.yaml) before vehicle values.
+The package template is not loaded automatically.
 
 | Node / parameters | Meaning |
 | --- | --- |

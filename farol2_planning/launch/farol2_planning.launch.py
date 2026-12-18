@@ -128,12 +128,7 @@ def generate_launch_description():
     executable='vertical_manager_node',
     name='vertical_manager',
     output='screen',
-    parameters=[
-      PathJoinSubstitution([
-        FindPackageShare('farol2_planning'), 'config', 'vertical_manager.yaml'
-      ]),
-      *params,
-    ],
+    parameters=params,
     remappings=[
       ('depth_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/depth')]),
       ('altitude_ref', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/ref/altitude')]),
