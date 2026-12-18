@@ -16,7 +16,7 @@ The repository and its submodule are cloned over SSH, so your GitHub account
 needs an [SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
 
 ```bash
-mkdir -p ~/farol2_ws/src && cd ~/farol2_ws/src
+mkdir -p ~/dsor/dsor_simulation_ws/src && cd ~/dsor/dsor_simulation_ws/src
 git clone --recurse-submodules git@github.com:dsor-isr/farol2.git
 farol2/farol2_cli/install.sh
 ```
@@ -25,8 +25,10 @@ farol2/farol2_cli/install.sh
 terminal, choose the workspace; every terminal then uses it:
 
 ```bash
-farol ws use ~/farol2_ws
+farol ws use dsor_simulation_ws
 ```
+
+`farol up` also needs tmux (`sudo apt install tmux`).
 
 ## Native
 
@@ -35,7 +37,7 @@ colcon and rosdep, then the dependencies, and build:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths ~/farol2_ws/src --ignore-src --rosdistro jazzy -r -y
+rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src --rosdistro jazzy -r -y
 farol build
 ```
 
@@ -61,14 +63,14 @@ user, with the workspace mounted. `farol env shell` opens a shell in one.
 ## Isaac Sim
 
 Optional, to simulate with [Isaac Sim](https://github.com/dsor-isr/Farol-Isaac).
-Needs an NVIDIA GPU, Docker with the NVIDIA Container Toolkit, and tmux:
+Needs an NVIDIA GPU and Docker with the NVIDIA Container Toolkit:
 
 ```bash
-git clone --recurse-submodules git@github.com:dsor-isr/Farol-Isaac.git ~/Farol-Isaac
-~/Farol-Isaac/tools/farol_docker.sh --build
+git clone --recurse-submodules git@github.com:dsor-isr/Farol-Isaac.git ~/dsor/Farol-Isaac
+~/dsor/Farol-Isaac/tools/farol_docker.sh --build
 ```
 
-Then add `export FAROL_ISAAC_ROOT=~/Farol-Isaac` to `~/.bashrc`. Farol-Isaac's
+Then add `export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac` to `~/.bashrc`. Farol-Isaac's
 [setup guide](https://github.com/dsor-isr/Farol-Isaac/blob/main/docs/Usage/00-Setup.md)
 has the details.
 

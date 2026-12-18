@@ -56,6 +56,7 @@ FAKE
 cat >"$tmp/bin/ros2" <<'FAKE'
 #!/bin/bash
 [ "$1 $2" = "topic echo" ] && exit 0
+[ "$1 $2" = "pkg prefix" ] && exit 0
 echo "fake-ros2 $* domain=${ROS_DOMAIN_ID:-unset} root=${COLCON_ROOT:-unset}"
 case "$*" in
     *vehicle_id:=1*) trap '' INT; echo hello-stubborn ;;
@@ -190,6 +191,15 @@ check "FAROL_SESSION picks one" contains "$(FAROL_SESSION=demo "$FAROL" status 2
 up "$tmp/solo.yaml" --name solo2 >/dev/null
 check "--name runs a scenario under another session name" session_running solo2
 "$FAROL" down --session solo2 >/dev/null
+out="$(up "$tmp/solo.yaml" --name bridge --rosbridge)"
+check "--rosbridge adds a rosbridge window before the shell" contains "$out" "Started session bridge: isaac myellow5 rosbridge shell"
+check "which runs rosbridge's websocket launch" eventually eval 'grep -q "fake-ros2 launch rosbridge_server rosbridge_websocket_launch.xml" "$sessions/bridge/logs/rosbridge.log"'
+"$FAROL" down --session bridge >/dev/null
+python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 9090)); s.listen(); time.sleep(30)' &
+listener=$!
+eventually eval '(exec 3<>/dev/tcp/127.0.0.1/9090) 2>/dev/null'
+check "--rosbridge is refused while port 9090 is in use" contains "$(up "$tmp/solo.yaml" --name bridge --rosbridge)" "port 9090 is in use"
+kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null
 
 echo "== completion"
 # shellcheck source=../completion/farol.bash

@@ -34,7 +34,8 @@ print_help() {
     cat <<'EOF'
 Usage:
   farol up SCENARIO [--sim isaac|builtin] [--name NAME] [--no-attach]
-          [--headless|--livestream] [--dev]   Start the simulator and every vehicle's stack
+          [--rosbridge] [--headless|--livestream] [--dev]
+                                              Start the simulator and every vehicle's stack
   farol status                                Show each window: running or exited
   farol attach [WINDOW]                       Open the session (Ctrl-b d to leave it)
   farol logs [WINDOW] [-f] [-n LINES]         Show a window's saved output
@@ -52,7 +53,8 @@ A SCENARIO is a name from the workspace's farol2_bringup/scenarios/ or a
 Isaac Sim (FAROL_ISAAC_ROOT must point to the Farol-Isaac checkout) or the
 built-in simulator. Its session has a window for the simulator (isaac or
 world), one per vehicle (its farol2 stack, started once /clock runs; in the
-FAROL_ENV environment) and a shell, all in the shell's ROS_DOMAIN_ID. The
+FAROL_ENV environment) and a shell, all in the shell's ROS_DOMAIN_ID.
+--rosbridge adds a rosbridge window (port 9090), for Polar. The
 session is named after the scenario unless --name. The workspace must be
 built first (farol build): up never compiles. Isaac Sim opens a window on
 the desktop unless --headless or --livestream; --dev runs Farol-Isaac's own
@@ -276,12 +278,13 @@ exit "$status"
 '
 
 cmd_up() {
-    local input="" name="" sim="" attach=true isaac_docker_args=() isaac_launch_args=()
+    local input="" name="" sim="" attach=true rosbridge=false isaac_docker_args=() isaac_launch_args=()
     while (($#)); do
         case "$1" in
             --name) shift; name="${1:-}" ;;
             --sim) shift; sim="${1:-}"; [[ -n "$sim" ]] || farol_die "--sim needs isaac or builtin" ;;
             --no-attach) attach=false ;;
+            --rosbridge) rosbridge=true ;;
             --headless|--livestream) isaac_launch_args+=("$1") ;;
             --dev) isaac_docker_args+=(--dev) ;;
             -h|--help) print_help; exit 0 ;;
@@ -326,6 +329,11 @@ cmd_up() {
         [[ ! -d "$root/install/farol2_bringup" && ! -d "$root/install/share/farol2_bringup" ]]; then
         farol_die "farol2 is not built in $root yet; build it first with: farol build"
     fi
+    # Only one rosbridge can listen on its port, and Polar's own launcher
+    # starts one too.
+    if [[ "$rosbridge" == true ]] && (exec 3<>/dev/tcp/127.0.0.1/9090) 2>/dev/null; then
+        farol_die "port 9090 is in use, probably by another rosbridge; stop it first (for Polar, start only its server)"
+    fi
     dir="$root/.farol/sessions/$session"
     mkdir -p "$dir"
     window_names=()
@@ -336,8 +344,8 @@ cmd_up() {
 
 # Reads a scenario and fills window_names and window_commands: the
 # simulator (isaac, or world for the built-in one), one window per vehicle,
-# and shell. For Isaac Sim it writes DIR/isaac.json. Uses
-# isaac_docker_args and isaac_launch_args from cmd_up.
+# rosbridge if asked, and shell. For Isaac Sim it writes DIR/isaac.json.
+# Uses rosbridge, isaac_docker_args and isaac_launch_args from cmd_up.
 render_scenario() {
     local file="$1" dir="$2" root="$3" sim="$4"
 
@@ -444,6 +452,15 @@ exec $(quote "${launch[@]}")"
         add_window "$window" "$(quote "$CLI_BIN" env run \
             --name "${PREFIX}${session}-${window}" -- bash -c "$script")"
     done
+    if [[ "$rosbridge" == true ]]; then
+        script="ros2 pkg prefix rosbridge_server >/dev/null 2>&1 || {
+    echo 'rosbridge is not installed. Docker: farol env build. Native: sudo apt install ros-jazzy-rosbridge-suite' >&2
+    exit 1
+}
+exec ros2 launch rosbridge_server rosbridge_websocket_launch.xml"
+        add_window rosbridge "$(quote "$CLI_BIN" env run \
+            --name "${PREFIX}${session}-rosbridge" -- bash -c "$script")"
+    fi
     add_window shell "$(quote "$CLI_BIN" env shell)"
 }
 
