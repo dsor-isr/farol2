@@ -7,6 +7,8 @@ usually use radians. Each interface reference states its units and exceptions.
 NaN marks unused motion-reference components; zero is an active setpoint.
 
 `mission_status` coordinates idle (0), waypoint (4) and path following (6).
+It is latched (transient local, depth 1): a vehicle starts idle, and a tool
+that connects later receives the current value.
 State publication does not universally imply fresh underlying measurements;
 read the navigation and controller timeout rules. Path-following controller
 compatibility and legacy limits are listed in its

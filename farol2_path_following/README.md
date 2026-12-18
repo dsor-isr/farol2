@@ -74,7 +74,7 @@ Names below are relative to `/<vehicle>/`, where `<vehicle>` is name plus ID.
 | Subscribe | `path_following/path_data` | `farol2_planning/msg/PathData`: evaluated path geometry, progress bounds and speeds. |
 | Subscribe | `path_following/vc` | `std_msgs/msg/Float32`: additional progress rate, gamma/s. |
 | Subscribe | `inner_loop/status` | `farol2_inner_loop/msg/InnerLoopStatus`: velocity mode for Start. |
-| Both | `mission_status` | `std_msgs/msg/Int8`: 6 means path following; other received values stop an active controller. |
+| Both | `mission_status` | `std_msgs/msg/Int8`, latched: 6 means path following; other received values stop an active controller. |
 | Publish | `inner_loop/ref/velocity` | `geometry_msgs/msg/Vector3`: body surge/sway in m/s; unused components NaN. |
 | Publish | `inner_loop/ref/attitude`, `inner_loop/ref/angular_velocity` | `geometry_msgs/msg/Vector3`: heading or yaw-rate command, selected by controller; see angular-unit limitations above. |
 | Publish | `path_following/gamma`, `path_following/debug` | `std_msgs/msg/Float32` progress and `farol2_path_following/msg/PFDebug` diagnostics. |

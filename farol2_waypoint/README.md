@@ -61,7 +61,7 @@ Names below are relative to `/<vehicle>/`.
 | Direction | Name | Type / meaning |
 | --- | --- | --- |
 | Subscribe | `nav/filter/state` | `farol2_interfaces/msg/NavigationState`: north/east position, yaw and body ground velocity. |
-| Both | `mission_status` | `std_msgs/msg/Int8`: 4 enables waypoint execution; another received value stops it. |
+| Both | `mission_status` | `std_msgs/msg/Int8`, latched: published as 0 at startup; 4 enables waypoint execution; another received value stops it. |
 | Subscribe | `turn_radius_flag` | `std_msgs/msg/Bool`: standard controller uses a fixed 0.5 surge multiplier when true. |
 | Publish | `inner_loop/ref/velocity` | `geometry_msgs/msg/Vector3`: surge/sway; unused components NaN. |
 | Publish | `inner_loop/ref/attitude` | `geometry_msgs/msg/Vector3`: z=heading in degrees for standard/loose. |

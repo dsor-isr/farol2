@@ -338,8 +338,25 @@ void PathFollowingNode::initialiseSubscribers() {
  */
 void PathFollowingNode::initialisePublishers() {
 
+  this->createMissionStatusPublisher();
+}
+
+/**
+ * @brief mission_status is latched (transient local) by every FAROL2 node that
+ * publishes it, so a monitor that connects later still receives the current
+ * status. A new publisher holds nothing until it publishes.
+ */
+void PathFollowingNode::createMissionStatusPublisher() {
   this->mission_status_pub_ = create_publisher<std_msgs::msg::Int8>(
-                                TOPIC_PUB_MISSION_STATUS, 1);
+                                TOPIC_PUB_MISSION_STATUS, rclcpp::QoS(1).transient_local());
+  this->published_mission_status_ = -1;
+}
+
+void PathFollowingNode::publishMissionStatus(int status) {
+  std_msgs::msg::Int8 msg;
+  msg.data = static_cast<int8_t>(status);
+  this->published_mission_status_ = status;
+  this->mission_status_pub_->publish(msg);
 }
 
 /**
@@ -546,6 +563,12 @@ void PathFollowingNode::stopAlgorithm() {
  * @brief  Auxiliar method to stop the algorithm
  */
 void PathFollowingNode::missionStatusCallback(const std_msgs::msg::Int8 &msg) {
+
+  /* Another node changed the status: the one this node holds latched is now
+   * stale, so drop it rather than hand it to a monitor that connects later */
+  if (msg.data != this->published_mission_status_ && this->published_mission_status_ != -1) {
+    this->createMissionStatusPublisher();
+  }
 
   /* If the flag changed and the path following was running, then stop */
   if (msg.data != FLAG_PF && !this->timer_->is_canceled()) {

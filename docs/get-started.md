@@ -101,23 +101,20 @@ In cooperative path following (CPF), each vehicle follows its own path while the
 fleet adjusts their speeds so they stay level with each other. The three Medusas
 in this scenario form the CPF fleet `medusas`.
 
-1. Polar replaces a vehicle's path only when it knows the vehicle is idle. Open
-   each vehicle from the sidebar, press **Stop** (the red square) in its
-   telemetry window, then close the windows.
-2. Click **CPF** at the top. Set **Length** to 60, **Width** to 20,
+1. Click **CPF** at the top. Set **Length** to 60, **Width** to 20,
    **Reference speed** to 0.4 and **Vehicle spacing** to 5, tick the three
    vehicles, then click **Place at vehicles** and **Show fleet**. Each vehicle
    gets a lane of the same lawnmower:
 
     ![Polar's fleet planner with three parallel lanes placed at the vehicles](assets/get-started/cpf-plan.webp)
 
-3. Click **Upload fleet**, then **Start fleet**. Each vehicle reports
+2. Click **Upload fleet**, then **Start fleet**. Each vehicle reports
    **PF + CPF start acknowledged** and heads for its lane; along the way they
    stay abreast:
 
     ![The three vehicles side by side on their lanes, a few minutes into the mission](assets/get-started/cpf-running.webp)
 
-4. **Stop fleet** ends the mission.
+3. **Stop fleet** ends the mission.
 
 [farol2_cpf](../farol2_cpf/README.md) explains how the coordination works.
 

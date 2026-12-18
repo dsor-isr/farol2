@@ -183,7 +183,8 @@ class PathFollowingNode : public rclcpp::Node {
      */
     std::vector<rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr> reference_publishers_;
     std::vector<rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr> publishers_;
-    rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_;
+    rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_;  ///< latched
+    int published_mission_status_{-1};  ///< What mission_status_pub_ holds latched; -1 for nothing
 
     /**
      * @brief ROS subscribers attributes
@@ -233,6 +234,16 @@ class PathFollowingNode : public rclcpp::Node {
     void initialiseSubscribers();
     void initialisePublishers();
     void initialiseServices();
+
+    /**
+     * @brief Publish a mission status, latched for monitors that connect later
+     */
+    void publishMissionStatus(int status);
+
+    /**
+     * @brief (Re)create the latched mission_status publisher, holding nothing
+     */
+    void createMissionStatusPublisher();
     void initialiseTimer();
 
     /**

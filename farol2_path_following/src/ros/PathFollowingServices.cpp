@@ -142,9 +142,7 @@ void PathFollowingNode::StartPFService(const std::shared_ptr<std_srvs::srv::Trig
     res->success = true;
 
     /* Publish the code that simbolizes that path following has started */
-    std_msgs::msg::Int8 msg;
-    msg.data = FLAG_PF;
-    this->mission_status_pub_->publish(msg);
+    this->publishMissionStatus(FLAG_PF);
 
     /* Run the first iteration of the algorithm */
     this->pf_algorithm_->start();
@@ -171,9 +169,7 @@ void PathFollowingNode::StopPFService(const std::shared_ptr<std_srvs::srv::Trigg
   /* Stop the path following only if it was already running */
   if (!this->timer_->is_canceled()) {
     /* Publish the code that simbolizes idle mode */
-    std_msgs::msg::Int8 msg;
-    msg.data = FLAG_IDLE;
-    this->mission_status_pub_->publish(msg);
+    this->publishMissionStatus(FLAG_IDLE);
   }
 
   /* Return success */
