@@ -8,20 +8,21 @@ help are available without ROS setup:
 farol help
 farol bag help
 farol drivers help
+farol env help
+farol up --help
 ```
 
 ## Workspace and build commands
 
 Workspace lookup prefers a valid `COLCON_ROOT`, even when the current directory
-is elsewhere. Otherwise it walks upward to a directory with `src/` and package
-manifests. Source-dependent helpers require this layout; installed-package lookup
+is elsewhere; the shell integration sets it to the workspace chosen with
+[`farol ws use`](#workspaces). Otherwise it walks upward to a directory with
+`src/` and package manifests. Source-dependent helpers require this layout; installed-package lookup
 instead uses the sourced ROS environment.
 
 | Command | Behaviour |
 | --- | --- |
-| `farol ws root` | Print the selected workspace root. |
-| `farol ws status` | Report whether `src`, `build`, `install`, and `log` exist. |
-| `farol build` | Build the workspace with symlink installation and exported compile commands. |
+| `farol build` | Build the workspace with symlink installation and exported compile commands, in the [`FAROL_ENV` environment](#container-environment). |
 | `farol build nav path_following` | Build selected packages, resolving each name as given or with `farol2_` prepended. Uses `--packages-select`, so dependencies are not automatically added. |
 | `farol build this` | Select the current package under `src/farol2` or `src/farol2_drivers`; reject ignored packages. The CLI directory itself is not a ROS package. |
 | `farol clean` | Remove the workspace's top-level `build`, `install`, and `log` directories after confirmation. `-y`/`--yes` skips the prompt. |
@@ -45,6 +46,104 @@ every compiler process.
 farol build nav -j4 --release
 farol build path_following -- --event-handlers console_direct+
 ```
+
+## Workspaces
+
+`farol ws use` chooses the workspace every terminal works in, one at a time. It
+needs the [shell integration](shell-integration.md).
+
+| Command | Behaviour |
+| --- | --- |
+| `farol ws use NAME` | Choose `~/dsor/NAME` (`$FAROL_WS_HOME/NAME`); a path also works. Remembered in `~/.config/farol/workspace`. |
+| `farol ws list` | List the workspaces in `~/dsor`; `*` marks the chosen one, `(not built)` those without `install/`. |
+| `farol ws status` | Report the chosen workspace and whether `src`, `build`, `install`, and `log` exist. |
+| `farol ws root` | Print the workspace root in use. |
+
+Switching a terminal to a workspace:
+
+- sets `COLCON_ROOT` and `colcon_cd`'s root;
+- removes the previous workspace from the ROS search paths and sources the new
+  `install/setup.bash`, unless it is not built yet or `FAROL_ENV=docker`;
+- uses that workspace's own `farol` and completion. A workspace without a farol2
+  checkout uses the one `install.sh` was run from.
+
+Other open terminals switch at their next prompt. A running `farol up` session
+keeps the previous workspace's build until restarted; `ws use` warns about it.
+
+## Container environment
+
+`FAROL_ENV` chooses where `farol build`, `farol env` and the vehicle stacks of
+`farol up` run:
+
+| `FAROL_ENV` | Runs |
+| --- | --- |
+| `native` (default) | On the host, with its ROS 2 installation. |
+| `docker` | In a throwaway container from the `farol2-env:jazzy` image (`FAROL_ENV_IMAGE`). |
+
+| Command | Behaviour |
+| --- | --- |
+| `farol env build [ARGS...]` | Build the image from [docker/Dockerfile](../../docker/Dockerfile); `ARGS` go to `docker build`. |
+| `farol env shell` | Open a shell with the workspace sourced, in the current directory if it is inside the workspace. In a container the prompt starts with `(farol2-env)`. |
+| `farol env run [--name NAME] -- COMMAND...` | Run `COMMAND` from the workspace root with the workspace sourced; `--name` names the container. |
+
+The image holds ROS 2 and the dependencies declared in each `package.xml`, never
+the source code: rebuild it only after a dependency changes. A container:
+
+- runs as your user, with the workspace mounted at its own path, so `build/`,
+  `install/`, and `log/` land in the workspace as with a native build;
+- shares the host's network and IPC, so ROS traffic reaches the host and other
+  containers;
+- keeps its home directory and the ccache compiler cache in `<workspace>/.farol/`;
+- is removed when its command ends.
+
+## Sessions
+
+`farol up` starts a scenario as a tmux session: a window for the simulator
+(`isaac` for Isaac Sim, `world` for the built-in simulator), one per vehicle, and
+a `shell`. See [Running FAROL 2](../../docs/running.md#writing-a-scenario) for
+scenario files.
+
+```sh
+farol up expo_3medusa --headless
+farol status
+farol restart myellow1
+farol down
+```
+
+| Command | Behaviour |
+| --- | --- |
+| `farol up SCENARIO` | Start the session and open it. `SCENARIO` is a name from `farol2_bringup/scenarios/` in the workspace in use, or a `.yaml` path. |
+| `farol status` | Show each window as `running`, or `exited` with its exit status. |
+| `farol attach [WINDOW]` | Open the session, at `WINDOW` if given. Ctrl-b n / p switch windows; Ctrl-b d leaves it running. |
+| `farol logs [WINDOW] [-f] [-n LINES]` | Show the last 200 (or `LINES`) lines of a window's output; `-f` follows it. Without `WINDOW`, list the logs. |
+| `farol stop WINDOW...` | Ctrl-C the window's process. The window stays open with its last output. |
+| `farol start WINDOW...` | Run a stopped window's command again. |
+| `farol restart WINDOW...` | `stop`, then `start`. |
+| `farol down` | Stop every window, vehicles before Isaac Sim, and end the session. |
+
+| `up` option | Meaning |
+| --- | --- |
+| `--sim isaac\|builtin` | Run in this simulator instead of the scenario's own. |
+| `--headless` | No Isaac Sim window. |
+| `--livestream` | Stream Isaac Sim instead of opening a window; see Farol-Isaac's [streaming guide](https://github.com/dsor-isr/Farol-Isaac/blob/main/docs/Usage/02-Headless-And-Streaming.md). |
+| `--dev` | Run Farol-Isaac's checked-out `modules/` instead of those in its image. |
+| `--name NAME` | Session name; default the scenario's name. |
+| `--no-attach` | Start without opening the session. |
+
+`--headless`, `--livestream` and `--dev` apply to Isaac Sim only.
+
+- `up` needs a built workspace, and `FAROL_ISAAC_ROOT` for Isaac Sim; it never
+  compiles. The built-in simulator and the vehicle stacks run in the `FAROL_ENV`
+  environment. Everything runs in the shell's `ROS_DOMAIN_ID` (default 0), and
+  each vehicle starts once `/clock` runs. In a container, each window's process
+  is named `farol-<session>-<window>`.
+- `stop` sends Ctrl-C (and Ctrl-D, which closes a shell), waits
+  `FAROL_STOP_TIMEOUT` seconds (default 15), then sends SIGTERM and SIGKILL.
+- The other commands act on the only running session; with several, choose one
+  with `--session NAME` or `FAROL_SESSION`.
+- `<workspace>/.farol/sessions/<name>/` holds the `isaac.json` generated from the
+  scenario and each window's log. Logs survive restarts and `down`; the next `up`
+  moves them to `logs.prev/`. `logs --session NAME` reads an ended session's logs.
 
 ## Navigation and package paths
 

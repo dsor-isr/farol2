@@ -1,0 +1,18 @@
+# Three Medusas (myellow) side by side at the Lisbon expo, flat water.
+world: lisbon.expo
+simulator: isaac
+isaac:
+  waves: false
+vehicles:
+  - name: myellow
+    id: 0
+    position: [0, 0, 0]
+    yaw: 90
+  - name: myellow
+    id: 1
+    position: [0, 3, 0]
+    yaw: 90
+  - name: myellow
+    id: 2
+    position: [0, -3, 0]
+    yaw: 90

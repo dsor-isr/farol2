@@ -1,0 +1,9 @@
+# Three Medusas in CPF fleet "medusas", cooperation stopped until started:
+# see farol2_cpf/docs/simulation-example.md. They start together at the
+# world's zero and move onto their paths.
+world: lisbon.belem
+simulator: builtin
+vehicles:
+  - {name: mred, id: 0, cpf: medusas}
+  - {name: myellow, id: 1, cpf: medusas}
+  - {name: mblack, id: 2, cpf: medusas}

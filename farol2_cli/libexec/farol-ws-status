@@ -7,7 +7,13 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/farol-common"
 
 root="$(farol_workspace_root_or_die)"
+chosen=""
+chosen_file="${XDG_CONFIG_HOME:-$HOME/.config}/farol/workspace"
+if [[ -r "$chosen_file" ]]; then
+    IFS= read -r chosen <"$chosen_file" || true
+fi
 printf 'workspace: %s\n' "$root"
+printf 'chosen:    %s\n' "${chosen:-none (choose one with: farol ws use NAME)}"
 for name in src build install log; do
     if [[ -e "$root/$name" ]]; then
         printf '%-8s present\n' "$name:"

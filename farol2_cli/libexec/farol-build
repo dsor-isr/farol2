@@ -5,6 +5,8 @@ IFS=$'\n\t'
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=farol-common
 source "$SCRIPT_DIR/farol-common"
+# shellcheck source=farol-env
+source "$SCRIPT_DIR/farol-env"
 
 usage() {
     cat <<'EOF'
@@ -56,7 +58,24 @@ current_package_or_die() {
 
 colcon_package_exists() {
     local package="$1"
+    if [[ "$FAROL_ENV_MODE" == docker ]]; then
+        manifest_package_exists "$package"
+        return
+    fi
     [[ -n "$(farol_colcon_list "$root" --names-only --packages-select "$package" 2>/dev/null | sed -n '1p')" ]]
+}
+
+# The docker environment's host may have no colcon: find the package's
+# manifest under src/ instead, skipping COLCON_IGNORE'd folders.
+manifest_package_exists() {
+    local package="$1"
+    local package_xml
+    while IFS= read -r package_xml; do
+        [[ "$(package_name_from_xml "$package_xml")" == "$package" ]] || continue
+        farol_path_is_colcon_ignored "${package_xml%/package.xml}" "$root/src" && continue
+        return 0
+    done < <(find "$root/src" -name package.xml -not -path '*/.git/*')
+    return 1
 }
 
 resolve_package_or_die() {
@@ -142,9 +161,11 @@ if [[ "$release" == true ]]; then
 fi
 cmd+=("${extra[@]}")
 
-printf 'Building in: %s\n' "$root"
-printf '+'
+printf 'Building in: %s' "$root"
+if [[ "$FAROL_ENV_MODE" == docker ]]; then
+    printf ' (container %s)' "$FAROL_ENV_IMAGE"
+fi
+printf '\n+'
 printf ' %q' "${cmd[@]}"
 printf '\n'
-cd "$root"
-exec "${cmd[@]}"
+farol_env_exec --workdir "$root" -- "${cmd[@]}"
