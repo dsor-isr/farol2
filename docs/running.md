@@ -7,9 +7,13 @@ FAROL 2 stack per vehicle. For another simulator or a real vehicle,
 
 Each vehicle stack runs in a namespace made of its name and ID, such as
 `/myellow0`. Everything that talks to it must use the same ROS domain
-(`ROS_DOMAIN_ID`). With [Docker](installation.md#docker), run `ros2` commands
-through `farol env run --`, for example `farol env run -- ros2 node list`;
-`farol up` does this by itself.
+(`ROS_DOMAIN_ID`). So that people on one network do not see each other's
+simulations, farol sets `ROS_DOMAIN_ID` in every terminal to a number from 1
+to 100 picked from your user name and machine; `farol ws status` shows it. To
+choose your own, set `ROS_DOMAIN_ID` in `~/.bashrc`, above the `install.sh`
+lines. With [Docker](installation.md#docker), run `ros2` commands through
+`farol env run --`, for example `farol env run -- ros2 node list`; `farol up`
+does this by itself.
 
 ## Scenarios
 
@@ -19,8 +23,9 @@ farol up expo_3medusa                 # three Medusas in Isaac Sim
 farol up expo_3medusa --sim builtin   # the same scenario in the built-in simulator
 ```
 
-`farol up` opens a tmux session, in your shell's `ROS_DOMAIN_ID`, with a window
-for the simulator, one per vehicle and a shell. Each vehicle stack starts once
+`farol up` first checks that no other simulation runs in your ROS domain (it
+refuses to start if one does; `--force` starts anyway), then opens a tmux session
+with a window for the simulator, one per vehicle and a shell. Each vehicle stack starts once
 the simulator publishes `/clock`. Control the session with `farol status`,
 `farol attach`, `farol logs`, `farol restart myellow0` and `farol down`; see the
 [session commands](../farol2_cli/docs/commands.md#sessions).
@@ -142,12 +147,11 @@ This launcher is a deployment template: its driver include is commented out.
 ROS_DOMAIN_ID=41 ros2 topic echo /magicelectric0/nav/filter/state
 ```
 
-To record every topic in the domain into an existing folder (add
-`compression:=true` for zstd):
+To record every topic in the domain into a new folder in `ROSDATA_DIR` (set in
+`~/.bashrc`, see [Installation](installation.md)); add `compression:=true` for zstd):
 
 ```sh
-ROSDATA_DIR=/absolute/path/to/recordings ROS_DOMAIN_ID=41 \
-  ros2 launch farol2_bringup bag_record.launch.py vehicle_name:=magicelectric vehicle_id:=0
+ROS_DOMAIN_ID=41 ros2 launch farol2_bringup bag_record.launch.py vehicle_name:=magicelectric vehicle_id:=0
 ```
 
 Starting a stack does not load a path or start a mission: that is done through
