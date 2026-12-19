@@ -11,6 +11,15 @@ done
 SCRIPT_DIR="$(cd -- "$(dirname -- "$SOURCE")" && pwd)"
 ROOT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 LIBEXEC_DIR="$ROOT_DIR/libexec"
+# shellcheck source=../libexec/farol-common
+source "$LIBEXEC_DIR/farol-common"
+
+# Every farol command, and what it starts, uses one ROS domain: ROS_DOMAIN_ID,
+# or else the one farol picks for this user and machine.
+if [[ -z "${ROS_DOMAIN_ID:-}" ]]; then
+    farol_default_domain
+    export ROS_DOMAIN_ID="$REPLY"
+fi
 
 print_help() {
     cat <<'EOF'

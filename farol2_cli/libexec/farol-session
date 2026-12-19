@@ -28,13 +28,14 @@ KILL_TIMEOUT=5
 # Passed from the caller's shell into the session, so its windows use them
 # even when the tmux server was started earlier from another shell.
 SESSION_VARIABLES=(FAROL_ENV FAROL_ENV_IMAGE FAROL_ISAAC_ROOT
-    ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE RMW_IMPLEMENTATION)
+    ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE RMW_IMPLEMENTATION
+    RCUTILS_COLORIZED_OUTPUT ROSDATA_DIR)
 
 print_help() {
     cat <<'EOF'
 Usage:
   farol up SCENARIO [--sim isaac|builtin] [--name NAME] [--no-attach]
-          [--rosbridge] [--headless|--livestream] [--dev]
+          [--rosbridge] [--headless|--livestream] [--dev] [--force]
                                               Start the simulator and every vehicle's stack
   farol status                                Show each window: running or exited
   farol attach [WINDOW]                       Open the session (Ctrl-b d to leave it)
@@ -53,7 +54,10 @@ A SCENARIO is a name from the workspace's farol2_bringup/scenarios/ or a
 Isaac Sim (FAROL_ISAAC_ROOT must point to the Farol-Isaac checkout) or the
 built-in simulator. Its session has a window for the simulator (isaac or
 world), one per vehicle (its farol2 stack, started once /clock runs; in the
-FAROL_ENV environment) and a shell, all in the shell's ROS_DOMAIN_ID.
+FAROL_ENV environment) and a shell, all in the ROS domain farol uses:
+ROS_DOMAIN_ID, or else one picked for your user and machine (1 to 100). up
+first checks that no other simulation runs in that domain, and refuses to
+start if one does; --force starts anyway.
 --rosbridge adds a rosbridge window (port 9090), for Polar. The
 session is named after the scenario unless --name. The workspace must be
 built first (farol build): up never compiles. Isaac Sim opens a window on
@@ -278,7 +282,8 @@ exit "$status"
 '
 
 cmd_up() {
-    local input="" name="" sim="" attach=true rosbridge=false isaac_docker_args=() isaac_launch_args=()
+    local input="" name="" sim="" attach=true rosbridge=false force=false
+    local isaac_docker_args=() isaac_launch_args=()
     while (($#)); do
         case "$1" in
             --name) shift; name="${1:-}" ;;
@@ -287,6 +292,7 @@ cmd_up() {
             --rosbridge) rosbridge=true ;;
             --headless|--livestream) isaac_launch_args+=("$1") ;;
             --dev) isaac_docker_args+=(--dev) ;;
+            --force) force=true ;;
             -h|--help) print_help; exit 0 ;;
             -*) farol_die "unknown option for up: $1" ;;
             *) [[ -z "$input" ]] || farol_die "up takes one scenario"; input="$1" ;;
@@ -338,14 +344,46 @@ cmd_up() {
     mkdir -p "$dir"
     window_names=()
     window_commands=()
+    vehicle_windows=()
     render_scenario "$file" "$dir" "$root" "$sim"
+    [[ "$force" == true ]] || check_domain "$input"
     start_session "$root" "$dir" "$attach"
+}
+
+# Refuses to start when the ROS domain already has a simulation (a /clock
+# publisher) or nodes in the scenario's vehicle namespaces: two simulations in
+# one domain mix their topics. $1 is the scenario, for the message.
+check_domain() {
+    local domain="${ROS_DOMAIN_ID:-0}" args=() window report status=0
+    args=(--domain "$domain")
+    for window in "${vehicle_windows[@]}"; do
+        args+=(--namespace "/$window")
+    done
+    printf 'Checking that ROS domain %s is free...\n' "$domain"
+    report="$(farol_env_exec -- python3 -c "$(<"$SCRIPT_DIR/farol-domain-check")" \
+        "${args[@]}" </dev/null)" || status=$?
+    case "$status" in
+        0) ;;
+        3)
+            {
+                printf 'farol: ROS domain %s is already in use:\n' "$domain"
+                printf '  %s\n' "${report//$'\n'/$'\n'  }"
+                printf 'Stop that simulation, or start in another domain, e.g.:\n'
+                printf '  ROS_DOMAIN_ID=%s farol up %s\n' "$((domain % 100 + 1))" "$1"
+                printf '(farol up --force starts anyway)\n'
+            } >&2
+            exit 1
+            ;;
+        *) printf 'farol: could not check ROS domain %s (%s); starting anyway\n' \
+            "$domain" "${report:-status $status}" >&2 ;;
+    esac
 }
 
 # Reads a scenario and fills window_names and window_commands: the
 # simulator (isaac, or world for the built-in one), one window per vehicle,
 # rosbridge if asked, and shell. For Isaac Sim it writes DIR/isaac.json.
-# Uses rosbridge, isaac_docker_args and isaac_launch_args from cmd_up.
+# Uses rosbridge, isaac_docker_args and isaac_launch_args from cmd_up, and
+# fills vehicle_windows with the vehicles' window names (their namespaces).
 render_scenario() {
     local file="$1" dir="$2" root="$3" sim="$4"
 
@@ -429,6 +467,7 @@ render_scenario() {
     for line in "${vehicles[@]}"; do
         IFS=' ' read -r vehicle_name vehicle_id config cpf north east down yaw <<<"$line"
         window="$vehicle_name$vehicle_id"
+        vehicle_windows+=("$window")
         if [[ "$simulator" == isaac ]]; then
             launch=(ros2 launch farol2_bringup start_farol2.launch.py
                 "vehicle_name:=$vehicle_name" "vehicle_id:=$vehicle_id"
@@ -503,7 +542,8 @@ start_session() {
             "$window" "${commands[$i]}" "$dir/status/$window"
     done
 
-    printf 'Started session %s: %s\n' "$session" "$(join "${names[@]}")"
+    printf 'Started session %s in ROS domain %s: %s\n' "$session" "${ROS_DOMAIN_ID:-0}" \
+        "$(join "${names[@]}")"
     printf 'Logs: %s/logs/\n' "$dir"
     if [[ "$attach" == true && -t 0 && -t 1 ]]; then
         attach_session "${names[0]}"
@@ -514,7 +554,10 @@ start_session() {
 cmd_status() {
     local dir
     dir="$(session_dir)"
-    printf 'Session %s   (logs: %s/logs/)\n' "$session" "$dir"
+    local domain
+    domain="$(tmx show-environment -t "$(target_session)" ROS_DOMAIN_ID 2>/dev/null)" || domain=""
+    domain="${domain#ROS_DOMAIN_ID=}"
+    printf 'Session %s, ROS domain %s   (logs: %s/logs/)\n' "$session" "${domain:-0}" "$dir"
     local window dead status
     while IFS=$'\t' read -r window dead; do
         if [[ "$dead" != 1 ]]; then

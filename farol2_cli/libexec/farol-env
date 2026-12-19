@@ -88,11 +88,23 @@ farol_env_exec() {
         docker_args+=(--name "$name")
     fi
     local variable
-    for variable in ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE RMW_IMPLEMENTATION; do
+    for variable in ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE RMW_IMPLEMENTATION \
+        RCUTILS_COLORIZED_OUTPUT; do
         if [[ -n "${!variable:-}" ]]; then
             docker_args+=(--env "$variable=${!variable}")
         fi
     done
+    # Bag recordings (bag_record.launch.py) go to ROSDATA_DIR: mount it, at the
+    # same path, unless the workspace mount already holds it.
+    if [[ -n "${ROSDATA_DIR:-}" ]]; then
+        mkdir -p -- "$ROSDATA_DIR" || farol_die "cannot create ROSDATA_DIR=$ROSDATA_DIR"
+        local rosdata
+        rosdata="$(cd -- "$ROSDATA_DIR" && pwd -P)"
+        if [[ "$rosdata" != "$root" && "$rosdata" != "$root"/* ]]; then
+            docker_args+=(--volume "$rosdata:$rosdata")
+        fi
+        docker_args+=(--env "ROSDATA_DIR=$rosdata")
+    fi
     if [[ "$prompt" == true ]]; then
         # --network host shares the host name: mark the prompt to tell them
         # apart. Ubuntu's /etc/bash.bashrc sets PS1 and prefixes debian_chroot.
