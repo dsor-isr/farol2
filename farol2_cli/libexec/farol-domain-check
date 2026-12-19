@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""farol-domain-check: is a ROS domain already used by another simulation?
+
+`farol up` runs it in the FAROL_ENV environment before it starts a scenario.
+It listens on the domain for a moment and reports anything on /clock (a
+simulated world publishes it and every simulated vehicle subscribes to it; a
+vehicle is discovered much sooner than the world) and nodes in the scenario's
+vehicle namespaces. Exit status: 0 the domain is free, 3 it is in use (the reasons on
+stdout, one per line), 2 it could not check.
+"""
+import argparse
+import sys
+import time
+
+
+def clock_users(node):
+    """How many publishers and subscribers /clock has."""
+    return node.count_publishers('/clock') + node.count_subscribers('/clock')
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='farol-domain-check')
+    parser.add_argument('--domain', type=int, required=True)
+    parser.add_argument('--namespace', action='append', default=[],
+                        help='a vehicle namespace of the scenario, e.g. /myellow0')
+    parser.add_argument('--time', type=float, default=2.0,
+                        help='seconds to listen for other nodes')
+    args = parser.parse_args()
+    try:
+        import rclpy
+        from rclpy.context import Context
+    except ImportError:
+        print('rclpy not found (is ROS 2 sourced?)')
+        return 2
+
+    context = Context()
+    rclpy.init(args=[], context=context, domain_id=args.domain)
+    try:
+        node = rclpy.create_node(
+            'farol_domain_check', context=context, use_global_arguments=False,
+            enable_rosout=False, start_parameter_services=False)
+        # Discovery runs in the middleware's own threads: no spinning needed.
+        deadline = time.monotonic() + args.time
+        while time.monotonic() < deadline and not clock_users(node):
+            time.sleep(0.1)
+        clock_in_use = bool(clock_users(node))
+        taken = sorted(
+            f"{namespace.rstrip('/')}/{name}"
+            for name, namespace in node.get_node_names_and_namespaces()
+            if any(namespace == mine or namespace.startswith(mine + '/')
+                   for mine in args.namespace))
+        node.destroy_node()
+    finally:
+        if context.ok():
+            context.shutdown()
+
+    reasons = []
+    if clock_in_use:
+        reasons.append('a simulation is running in it (nodes use /clock)')
+    if taken:
+        shown = ', '.join(taken[:3]) + (f' and {len(taken) - 3} more' if len(taken) > 3 else '')
+        reasons.append(f'nodes already run in this scenario\'s namespaces: {shown}')
+    for reason in reasons:
+        print(reason)
+    return 3 if reasons else 0
+
+
+sys.exit(main())

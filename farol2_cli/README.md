@@ -34,9 +34,11 @@ See [shell setup](docs/shell-integration.md) for installation and completion.
 | `FAROL_ISAAC_ROOT` | The Farol-Isaac checkout, needed by `farol up`. |
 | `FAROL_SESSION` | The session that `status`, `restart` and the other session commands act on when several run. |
 | `FAROL_STOP_TIMEOUT` | Seconds `farol stop` waits after Ctrl-C before SIGTERM; default 15. |
+| `ROS_DOMAIN_ID` | The ROS domain of everything farol runs. When unset, farol picks one from 1 to 100 for your user and machine, and the shell integration sets it in every terminal. |
+| `ROSDATA_DIR` | Where `bag_record.launch.py` saves bags; mounted into containers at the same path. |
 | `PATH` | Include `~/.local/bin`, where `install.sh` puts `farol`. |
 | `FAROL_DISABLE_PROFILE` | Set to `1` before sourcing the Bash integration to skip `profile.d/*.bash`. Other values leave snippets enabled. |
-| ROS environment | ROS commands use your sourced environment, including the selected ROS domain. In a container, `ROS_DOMAIN_ID`, `ROS_AUTOMATIC_DISCOVERY_RANGE` and `RMW_IMPLEMENTATION` are passed in. |
+| ROS environment | ROS commands use your sourced environment, including the selected ROS domain. In a container, `ROS_DOMAIN_ID`, `ROS_AUTOMATIC_DISCOVERY_RANGE`, `RMW_IMPLEMENTATION` and `RCUTILS_COLORIZED_OUTPUT` are passed in. |
 
 Driver profiles currently include `magicelectric`, `bluerov`, and `all`. They
 apply to `src/farol2_drivers`, independently of vehicle settings in

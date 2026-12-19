@@ -33,22 +33,68 @@ farol ws use dsor_simulation_ws
 ## Native
 
 Install the [ROS 2 Jazzy development environment](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html),
-colcon and rosdep, then the dependencies, and build:
+colcon and rosdep. Then make `~/.bashrc` end with this block; `install.sh`
+already added its last two lines:
 
 ```bash
+#---------------------------------------------
+# FAROL 2 CONFIGURATIONS                     |
+#---------------------------------------------
+
+# source ros jazzy
 source /opt/ros/jazzy/setup.bash
+# get colors on the terminal for ros2_warn and ros2_error
+export RCUTILS_COLORIZED_OUTPUT=1
+# directory for saving ROS bags
+export ROSDATA_DIR="$HOME/dsor/ROSData"
+mkdir -p "$ROSDATA_DIR"
+# discovery range: SUBNET (the default) also reaches other machines;
+# LOCALHOST makes multi-vehicle simulations lose vehicles
+export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+# set colcon_cd autocomplete
+source /usr/share/colcon_cd/function/colcon_cd.sh
+source /usr/share/colcon_cd/function/colcon_cd-argcomplete.bash
+
+# added by install.sh: keep these last
+export PATH="$HOME/.local/bin:$PATH"
+source "$HOME/.local/share/farol/farol.bash"
+```
+
+In a new terminal, install the dependencies and build:
+
+```bash
 rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src --rosdistro jazzy -r -y
 farol build
 ```
 
 ## Docker
 
-Install Docker, then add this line to `~/.bashrc`, above the lines `install.sh`
-added:
+Install Docker; ROS is not needed on the host. Then make `~/.bashrc` end with
+this block; `install.sh` already added its last two lines:
 
 ```bash
+#---------------------------------------------
+# FAROL 2 CONFIGURATIONS                     |
+#---------------------------------------------
+
+# build and run FAROL 2 in containers
 export FAROL_ENV=docker
+# get colors on the terminal for ros2_warn and ros2_error
+export RCUTILS_COLORIZED_OUTPUT=1
+# directory for saving ROS bags
+export ROSDATA_DIR="$HOME/dsor/ROSData"
+mkdir -p "$ROSDATA_DIR"
+# discovery range: SUBNET (the default) also reaches other machines;
+# LOCALHOST makes multi-vehicle simulations lose vehicles
+export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+
+# added by install.sh: keep these last
+export PATH="$HOME/.local/bin:$PATH"
+source "$HOME/.local/share/farol/farol.bash"
 ```
+
+Containers get these settings, and `ROSDATA_DIR` is shared with them, so bags
+recorded in a container land on the host.
 
 In a new terminal, build the image and the workspace:
 
@@ -70,7 +116,8 @@ git clone --recurse-submodules git@github.com:dsor-isr/Farol-Isaac.git ~/dsor/Fa
 ~/dsor/Farol-Isaac/tools/farol_docker.sh --build
 ```
 
-Then add `export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac` to `~/.bashrc`. Farol-Isaac's
+Then add `export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac` to the FAROL 2 block in
+`~/.bashrc`, above the `install.sh` lines. Farol-Isaac's
 [setup guide](https://github.com/dsor-isr/Farol-Isaac/blob/main/docs/Usage/00-Setup.md)
 has the details.
 

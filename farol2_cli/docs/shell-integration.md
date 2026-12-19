@@ -32,7 +32,9 @@ duplicate identical lines. `--no-modify-shell-rc` skips `~/.bashrc`;
 
 The integration starts each terminal on the workspace chosen with
 [`farol ws use`](commands.md#workspaces), loads that workspace's completion, and
-follows a workspace chosen in another terminal at the next prompt. Its `farol`
+follows a workspace chosen in another terminal at the next prompt. It sets
+`ROS_DOMAIN_ID`, when not already set, to the domain farol picks for your user and
+machine, so the terminal sees what farol starts. Its `farol`
 shell function handles `ws use`, `cd`, and `source` in the current shell and
 passes other commands to the workspace's `farol`. Sourcing the repository file
 directly also loads `profile.d/*.bash` snippets:

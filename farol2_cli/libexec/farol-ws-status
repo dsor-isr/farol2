@@ -14,6 +14,13 @@ if [[ -r "$chosen_file" ]]; then
 fi
 printf 'workspace: %s\n' "$root"
 printf 'chosen:    %s\n' "${chosen:-none (choose one with: farol ws use NAME)}"
+farol_default_domain
+if [[ "${ROS_DOMAIN_ID:-}" == "$REPLY" ]]; then
+    printf 'domain:    %s (picked for %s@%s; set ROS_DOMAIN_ID to choose another)\n' \
+        "$REPLY" "${USER:-$(id -un)}" "${HOSTNAME:-$(uname -n)}"
+else
+    printf 'domain:    %s (from ROS_DOMAIN_ID)\n' "${ROS_DOMAIN_ID:-0}"
+fi
 for name in src build install log; do
     if [[ -e "$root/$name" ]]; then
         printf '%-8s present\n' "$name:"

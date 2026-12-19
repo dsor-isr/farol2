@@ -6,11 +6,28 @@
 #   workspace's own farol and completion. Open terminals follow a change at
 #   their next prompt.
 # - Lets 'farol cd' and 'farol source' act on this shell.
+# - Sets ROS_DOMAIN_ID, when not set already, to the domain farol picks for
+#   this user and machine, so this terminal sees what farol starts.
 #
 # With no workspace chosen it changes nothing: farol finds the workspace from
 # COLCON_ROOT or the current folder, as before.
 
 _farol_ws_file="${XDG_CONFIG_HOME:-$HOME/.config}/farol/workspace"
+
+# Sets REPLY to the ROS domain for user@host $1 (default: this one), from 1 to
+# 100. The same as farol_default_domain in libexec/farol-common.
+_farol_default_domain() {
+    local key="${1:-${USER:-$(id -un)}@${HOSTNAME:-$(uname -n)}}" hash=0 code i
+    for ((i = 0; i < ${#key}; i++)); do
+        printf -v code '%d' "'${key:i:1}"
+        hash=$(((hash * 31 + code) % 1000003))
+    done
+    REPLY=$((hash % 100 + 1))
+}
+if [[ -z "${ROS_DOMAIN_ID:-}" ]]; then
+    _farol_default_domain
+    export ROS_DOMAIN_ID="$REPLY"
+fi
 
 # The farol to use when the chosen workspace has none: the checkout this file
 # belongs to (sourced from it, or linked to it), else the one install.sh

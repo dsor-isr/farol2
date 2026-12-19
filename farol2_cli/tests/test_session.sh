@@ -65,7 +65,23 @@ case "$*" in
 esac
 exec sleep 1000
 FAKE
-chmod +x "$tmp/isaac/tools/farol_docker.sh" "$tmp/bin/ros2"
+# A fake domain check: answers as $tmp/domain-state says (free, busy or
+# broken) and logs its arguments. Every other python3 call is the real one.
+real_python3="$(command -v python3)"
+cat >"$tmp/bin/python3" <<FAKE
+#!/bin/bash
+if [ "\${1-}" = -c ] && [[ "\${2-}" == *farol-domain-check* ]]; then
+    shift 2
+    echo "\$*" >>"$tmp/domain-check.log"
+    case "\$(cat "$tmp/domain-state" 2>/dev/null)" in
+        busy) echo "a simulation is running in it (nodes use /clock)"; exit 3 ;;
+        broken) echo "rclpy not found (is ROS 2 sourced?)"; exit 2 ;;
+    esac
+    exit 0
+fi
+exec "$real_python3" "\$@"
+FAKE
+chmod +x "$tmp/isaac/tools/farol_docker.sh" "$tmp/bin/ros2" "$tmp/bin/python3"
 export PATH="$tmp/bin:$PATH" FAROL_ENV=native ROS_DOMAIN_ID=77
 
 cat >"$tmp/demo.yaml" <<'EOF'
@@ -147,7 +163,7 @@ check "and nothing was left behind" eval '[ -z "$(tmux -L "$FAROL_TMUX_SOCKET" l
 
 echo "== up"
 out="$(up "$tmp/demo.yaml" --headless --dev)"
-check "up opens isaac, one window per vehicle, and a shell" contains "$out" "Started session demo: isaac myellow0 myellow1 myellow2 shell"
+check "up opens isaac, one window per vehicle, and a shell" contains "$out" "Started session demo in ROS domain 77: isaac myellow0 myellow1 myellow2 shell"
 check "the generated JSON names Isaac's world" eval 'grep -q "\"world\": \"dsor.worlds.test.world\"" "$sessions/demo/isaac.json"'
 check "isaac gets --dev, --headless and the generated JSON" eventually log_has isaac "fake-isaac --dev launch --headless $sessions/demo/isaac.json"
 check "the generated JSON has the three vehicles in ENU" eval '[ "$(python3 -c "import json,sys; print([v[\"position\"] for v in json.load(open(sys.argv[1]))[\"vehicles\"]])" "$sessions/demo/isaac.json")" = "[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [-3.0, 0.0, 0.0]]" ]'
@@ -160,6 +176,31 @@ check "status gives its exit status" eventually eval 'contains "$("$FAROL" statu
 check "a crashed window keeps its output on screen" on_screen myellow2 hello-crash
 check "output is saved to the window's log" eventually log_count_is myellow0 hello-ok 1
 check "up again only reports the running session" contains "$(up "$tmp/demo.yaml")" "already running"
+
+echo "== ROS domain"
+check "up first checks the domain for the scenario's vehicle namespaces" eval 'grep -qx -- "--domain 77 --namespace /myellow0 --namespace /myellow1 --namespace /myellow2" "$tmp/domain-check.log"'
+check "status shows the session's domain" contains "$("$FAROL" status)" "Session demo, ROS domain 77"
+echo busy >"$tmp/domain-state"
+out="$(up "$tmp/solo.yaml" --name busy)"
+check "a domain in use is refused, with the reason" eval 'contains "$out" "ROS domain 77 is already in use:" && contains "$out" "  a simulation is running in it"'
+check "and the next domain is suggested" contains "$out" "ROS_DOMAIN_ID=78 farol up $tmp/solo.yaml"
+check "and no session was started" eval '! session_running busy'
+calls="$(wc -l <"$tmp/domain-check.log")"
+out="$(up "$tmp/solo.yaml" --name forced --force)"
+check "--force starts anyway, without checking" eval 'session_running forced && [ "$(wc -l <"$tmp/domain-check.log")" = "$calls" ]'
+"$FAROL" down --session forced >/dev/null
+echo broken >"$tmp/domain-state"
+out="$(up "$tmp/solo.yaml" --name unchecked)"
+check "a check that cannot run warns and starts anyway" eval 'contains "$out" "could not check ROS domain 77 (rclpy not found (is ROS 2 sourced?)); starting anyway" && session_running unchecked'
+"$FAROL" down --session unchecked >/dev/null
+rm -f "$tmp/domain-state"
+expected="$(source "$CLI_DIR/libexec/farol-common"; farol_default_domain "alice@$(uname -n)"; echo "$REPLY")"
+out="$(unset ROS_DOMAIN_ID; USER=alice up "$tmp/solo.yaml" --name picked)"
+check "without ROS_DOMAIN_ID, up uses the domain picked for the user and machine" contains "$out" "in ROS domain $expected:"
+check "and its windows run in it" eventually eval 'grep -q "domain=$expected " "$sessions/picked/logs/myellow5.log"'
+"$FAROL" down --session picked >/dev/null
+check "ws status names the picked domain" contains "$(unset ROS_DOMAIN_ID; USER=alice "$FAROL" ws status)" "domain:    $expected (picked for alice@"
+check "or the one ROS_DOMAIN_ID sets" contains "$("$FAROL" ws status)" "domain:    77 (from ROS_DOMAIN_ID)"
 
 echo "== stop / start / restart"
 out="$("$FAROL" stop myellow0 2>&1)"
@@ -192,7 +233,7 @@ up "$tmp/solo.yaml" --name solo2 >/dev/null
 check "--name runs a scenario under another session name" session_running solo2
 "$FAROL" down --session solo2 >/dev/null
 out="$(up "$tmp/solo.yaml" --name bridge --rosbridge)"
-check "--rosbridge adds a rosbridge window before the shell" contains "$out" "Started session bridge: isaac myellow5 rosbridge shell"
+check "--rosbridge adds a rosbridge window before the shell" contains "$out" "Started session bridge in ROS domain 77: isaac myellow5 rosbridge shell"
 check "which runs rosbridge's websocket launch" eventually eval 'grep -q "fake-ros2 launch rosbridge_server rosbridge_websocket_launch.xml" "$sessions/bridge/logs/rosbridge.log"'
 "$FAROL" down --session bridge >/dev/null
 python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 9090)); s.listen(); time.sleep(30)' &
@@ -242,7 +283,7 @@ vehicles:
 EOF
 out="$(up "$tmp/pool.yaml" --sim builtin)"
 logs="$sessions/pool/logs"
-check "--sim builtin opens world, one window per vehicle, and a shell" contains "$out" "Started session pool: world myellow4 shell"
+check "--sim builtin opens world, one window per vehicle, and a shell" contains "$out" "Started session pool in ROS domain 77: world myellow4 shell"
 check "the world starts by name, in the caller's domain, at the scenario's speedup" eventually log_has world "fake-ros2 launch farol2_bringup start_world.launch.py ros_domain_id:=77 world:=test.world speedup:=2.0"
 check "a vehicle joins that world with the scenario's current and its pose" eventually log_has myellow4 "fake-ros2 launch farol2_bringup start_vehicle_sim.launch.py vehicle_name:=myellow vehicle_id:=4 config_to_use:=default ros_domain_id:=77 world:=test.world current_speed:=0.3 current_angle:=45.0 initial_position:=\[1.0,-2.0,0.5\] initial_yaw:=90.0 cpf:=false"
 check "no isaac.json is written" [ ! -e "$sessions/pool/isaac.json" ]

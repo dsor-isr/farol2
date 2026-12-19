@@ -56,7 +56,7 @@ needs the [shell integration](shell-integration.md).
 | --- | --- |
 | `farol ws use NAME` | Choose `~/dsor/NAME` (`$FAROL_WS_HOME/NAME`); a path also works. Remembered in `~/.config/farol/workspace`. |
 | `farol ws list` | List the workspaces in `~/dsor`; `*` marks the chosen one, `(not built)` those without `install/`. |
-| `farol ws status` | Report the chosen workspace and whether `src`, `build`, `install`, and `log` exist. |
+| `farol ws status` | Report the chosen workspace, the ROS domain, and whether `src`, `build`, `install`, and `log` exist. |
 | `farol ws root` | Print the workspace root in use. |
 
 Switching a terminal to a workspace:
@@ -93,6 +93,9 @@ the source code: rebuild it only after a dependency changes. A container:
   `install/`, and `log/` land in the workspace as with a native build;
 - shares the host's network and IPC, so ROS traffic reaches the host and other
   containers;
+- gets `ROS_DOMAIN_ID`, `ROS_AUTOMATIC_DISCOVERY_RANGE`, `RMW_IMPLEMENTATION` and
+  `RCUTILS_COLORIZED_OUTPUT` from the host, and `ROSDATA_DIR` mounted at its own
+  path, so bags recorded in it land on the host;
 - keeps its home directory and the ccache compiler cache in `<workspace>/.farol/`;
 - is removed when its command ends.
 
@@ -113,7 +116,7 @@ farol down
 | Command | Behaviour |
 | --- | --- |
 | `farol up SCENARIO` | Start the session and open it. `SCENARIO` is a name from `farol2_bringup/scenarios/` in the workspace in use, or a `.yaml` path. |
-| `farol status` | Show each window as `running`, or `exited` with its exit status. |
+| `farol status` | Show the session's ROS domain, and each window as `running`, or `exited` with its exit status. |
 | `farol attach [WINDOW]` | Open the session, at `WINDOW` if given. Ctrl-b n / p switch windows; Ctrl-b d leaves it running. |
 | `farol logs [WINDOW] [-f] [-n LINES]` | Show the last 200 (or `LINES`) lines of a window's output; `-f` follows it. Without `WINDOW`, list the logs. |
 | `farol stop WINDOW...` | Ctrl-C the window's process. The window stays open with its last output. |
@@ -130,13 +133,18 @@ farol down
 | `--dev` | Run Farol-Isaac's checked-out `modules/` instead of those in its image. |
 | `--name NAME` | Session name; default the scenario's name. |
 | `--no-attach` | Start without opening the session. |
+| `--force` | Start even if another simulation runs in the ROS domain. |
 
 `--headless`, `--livestream` and `--dev` apply to Isaac Sim only.
 
 - `up` needs a built workspace, and `FAROL_ISAAC_ROOT` for Isaac Sim; it never
   compiles. The built-in simulator and the vehicle stacks run in the `FAROL_ENV`
-  environment. Everything runs in the shell's `ROS_DOMAIN_ID` (default 0), and
-  each vehicle starts once `/clock` runs. In a container, each window's process
+  environment. Everything runs in one ROS domain: `ROS_DOMAIN_ID`, or else the
+  one farol picks for your user and machine (1 to 100; the shell integration
+  sets the same in every terminal). Each vehicle starts once `/clock` runs.
+- Before it starts anything, `up` listens on the domain for up to 2 s and refuses
+  to start if nodes use `/clock` (another simulation) or already run in the
+  scenario's vehicle namespaces. `--force` skips this check. In a container, each window's process
   is named `farol-<session>-<window>`.
 - `stop` sends Ctrl-C (and Ctrl-D, which closes a shell), waits
   `FAROL_STOP_TIMEOUT` seconds (default 15), then sends SIGTERM and SIGKILL.

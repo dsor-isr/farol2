@@ -17,7 +17,8 @@ trap 'tmux -L "farol-wstest-$$" kill-server 2>/dev/null; rm -rf -- "${tmp:?}"' E
 export HOME="$tmp/home"
 export FAROL_TMUX_SOCKET="farol-wstest-$$"
 unset XDG_CONFIG_HOME FAROL_WS_HOME COLCON_ROOT AMENT_PREFIX_PATH CMAKE_PREFIX_PATH \
-    COLCON_PREFIX_PATH LD_LIBRARY_PATH PYTHONPATH PKG_CONFIG_PATH FAROL_ENV _colcon_cd_root TMUX
+    COLCON_PREFIX_PATH LD_LIBRARY_PATH PYTHONPATH PKG_CONFIG_PATH FAROL_ENV _colcon_cd_root TMUX \
+    ROS_DOMAIN_ID
 choice="$HOME/.config/farol/workspace"
 dsor="$HOME/dsor"
 
@@ -78,6 +79,18 @@ out="$(terminal '' 'echo "cli=$_FAROL_CLI root=${COLCON_ROOT-unset}"')"
 check "without a choice nothing changes, and farol is this checkout's" [ "$out" = "cli=$CLI_DIR/bin/farol root=unset" ]
 out="$(terminal '' 'source "$0" 2>/dev/null; source '"'$INTEGRATION'"'; echo "$PROMPT_COMMAND"')"
 check "the prompt check is installed once" [ "$(grep -o _farol_ws_prompt <<<"$out" | wc -l)" = 1 ]
+
+echo "== ROS domain"
+same=true
+for key in ravi@sunfish alice@lab-5090 bob@lab-5090 'x@y' 'a.long_user-name@some.host.example'; do
+    a="$(source "$CLI_DIR/libexec/farol-common"; farol_default_domain "$key"; echo "$REPLY")"
+    b="$(terminal '' "_farol_default_domain '$key'; echo \"\$REPLY\"")"
+    [[ "$a" == "$b" && "$a" -ge 1 && "$a" -le 100 ]] || same=false
+done
+check "the integration and farol pick the same domain, from 1 to 100" [ "$same" = true ]
+expected="$(source "$CLI_DIR/libexec/farol-common"; farol_default_domain "alice@$(uname -n)"; echo "$REPLY")"
+check "a terminal gets the domain picked for its user and machine" [ "$(terminal 'USER=alice' 'echo "$ROS_DOMAIN_ID"')" = "$expected" ]
+check "but keeps a ROS_DOMAIN_ID set before it" [ "$(terminal 'export ROS_DOMAIN_ID=12' 'echo "$ROS_DOMAIN_ID"')" = 12 ]
 
 echo "== ws list"
 out="$(terminal '' 'farol ws list')"
