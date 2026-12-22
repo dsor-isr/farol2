@@ -105,6 +105,99 @@ def plot_sweep_boxplots(csv_path, x_col, x_label, outdir):
     # fig.savefig(os.path.join(outdir, f"{base}_box_percentage.png"), dpi=300)
     # plt.close(fig)
 
+
+plt.rcParams.update({
+    "font.size": 9,
+    "axes.labelsize": 9,
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
+})
+
+def plot_degree_boxplot(csv_path, x_col, x_label, outdir):
+
+    if not os.path.exists(csv_path):
+        print(f"[skip] {csv_path} not found")
+        return
+    
+    df = pd.read_csv(csv_path).sort_values(x_col)
+    base = os.path.splitext(os.path.basename(csv_path))[0]
+    d = df[df["box_time_q1"].notna()]
+
+    stats = [dict(q1=r["box_time_q1"], med=r["box_time_median"], q3=r["box_time_q3"],
+                  whislo=r["box_time_whisker_low"], whishi=r["box_time_whisker_high"])
+             for _, r in d.iterrows()]
+    xs = d[x_col].to_numpy()
+
+    fig, ax = plt.subplots(figsize=(4.8, 3))
+    ax.bxp(stats, positions=xs, widths=0.5,
+           showmeans=False, showfliers=False, manage_ticks=False, patch_artist=True,
+           boxprops=dict(facecolor="C0", alpha=0.4, edgecolor="C0"),
+           medianprops=dict(color="black"),
+           whiskerprops=dict(color="C0"), capprops=dict(color="C0"))
+
+    for x, s in zip(xs, stats):
+        ax.annotate(f"{s['med']:.1f}", (x, s["whishi"]), xytext=(0, 2),
+                    textcoords="offset points", ha="center", va="bottom",
+                    fontsize=6, color="black")
+
+    ax.set_xticks(xs)
+    ax.set_xlabel(x_label)
+    ax.set_ylabel("Solver time [ms]")
+    ax.margins(y=0.08)
+    ax.grid(True, linewidth=0.4, alpha=0.5)
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, f"{base}_box_time.png"), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
+def _fmt_ms(v):
+    return f"{v:.1f}" if v < 10 else f"{v:.0f}"
+
+def plot_vehicles_boxplot(csv_path, x_col, x_label, outdir,
+                          annotate_x=(1, 5, 10, 15),
+                          yscale="log"):
+    if not os.path.exists(csv_path):
+        print(f"[skip] {csv_path} not found")
+        return
+    df = pd.read_csv(csv_path).sort_values(x_col)
+    base = os.path.splitext(os.path.basename(csv_path))[0]
+
+    fig, ax = plt.subplots(figsize=(4.8, 3))
+    for prefix, offset, color in (("box_time", -0.2, "C0"),
+                                  ("box_time_strategy", 0.2, "firebrick")):
+        d = df[df[f"{prefix}_q1"].notna()]
+        stats = [dict(q1=r[f"{prefix}_q1"], med=r[f"{prefix}_median"], q3=r[f"{prefix}_q3"],
+                      whislo=r[f"{prefix}_whisker_low"], whishi=r[f"{prefix}_whisker_high"])
+                 for _, r in d.iterrows()]
+        xs = d[x_col].to_numpy()
+        ax.bxp(stats, positions=xs + offset, widths=0.3,
+               showmeans=False, showfliers=False, manage_ticks=False, patch_artist=True,
+               boxprops=dict(facecolor=color, alpha=0.4, edgecolor=color),
+               medianprops=dict(color="black"),
+               whiskerprops=dict(color=color), capprops=dict(color=color))
+        for x, s in zip(xs, stats):
+            if x in annotate_x:
+                ax.annotate(_fmt_ms(s["med"]), (x + offset, s["whishi"]), xytext=(0, 2),
+                            textcoords="offset points", ha="center", va="bottom",
+                            fontsize=6, color=color)
+
+    ax.set_yscale(yscale)
+    ax.set_xticks(df[x_col].to_numpy())
+    ax.set_xlabel(x_label)
+    ax.set_ylabel("Solver time [ms]")
+    ax.margins(y=0.08)
+    ax.grid(True, which="both", linewidth=0.3, alpha=0.4)
+    ax.legend(handles=[
+        Patch(facecolor="C0", alpha=0.4, edgecolor="C0", label="Regular approach"),
+        Patch(facecolor="firebrick", alpha=0.4, edgecolor="firebrick",
+              label="Individual + deconfliction")], loc="upper left")
+    fig.tight_layout()
+
+    suffix = "log" if yscale == "log" else "linear"
+    fig.savefig(os.path.join(outdir, f"{base}_box_time_{suffix}.png"),
+                dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
 def plot_sweep(csv_path, x_col, x_label, title_prefix, outdir):
     if not os.path.exists(csv_path):
         print(f"[skip] {csv_path} not found")
@@ -265,6 +358,7 @@ def main():
         x_col = "bezier_degree"
         x_label = "Bézier curve degree"
         title_prefix = f"{args.fixed} vehicle(s), 0 obstacles"
+        plot_degree_boxplot(csv_path, x_col, x_label, outdir)
 
     else:
         # Sweep the number of vehicles, keeping the Bézier degree fixed.
@@ -274,21 +368,22 @@ def main():
         x_col = "n_vehicles"
         x_label = "Number of vehicles"
         title_prefix = f"Bézier degree = {args.fixed}, 0 obstacles"
+        plot_vehicles_boxplot(csv_path, x_col, x_label, outdir, yscale="linear")
 
-    plot_sweep(
-        csv_path=csv_path,
-        x_col=x_col,
-        x_label=x_label,
-        title_prefix=title_prefix,
-        outdir=outdir,
-    )
+    # plot_sweep(
+    #     csv_path=csv_path,
+    #     x_col=x_col,
+    #     x_label=x_label,
+    #     title_prefix=title_prefix,
+    #     outdir=outdir,
+    # )
 
-    plot_sweep_boxplots(
-        csv_path=csv_path,
-        x_col=x_col,
-        x_label=x_label,
-        outdir=outdir,
-    )
+    # plot_sweep_boxplots(
+    #     csv_path=csv_path,
+    #     x_col=x_col,
+    #     x_label=x_label,
+    #     outdir=outdir,
+    # )
 
 if __name__ == "__main__":
     main()

@@ -163,6 +163,19 @@ def generate_launch_description():
         }.items()
     )
 
+    distributed_planning = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource([
+            PathJoinSubstitution([
+                FindPackageShare('farol2_motion_planning'), 'launch', 'distributed_planner.launch.py'
+            ])
+        ]),
+        launch_arguments={
+            'vehicle_name': LaunchConfiguration('vehicle_name'),
+            'vehicle_id': LaunchConfiguration('vehicle_id'),
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+            'config_to_use': LaunchConfiguration('config_to_use'),
+        }.items()
+    )
     # --- END EDIT ---
 
     return LaunchDescription([
@@ -181,4 +194,5 @@ def generate_launch_description():
         planning,
         cpf_controller,
         console,
+        distributed_planning,
     ])

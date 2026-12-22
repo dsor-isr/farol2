@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <iostream>
 
-Bezier::Bezier(const Eigen::VectorXd &px, const Eigen::VectorXd &py, double z, double Tf) : PathSection(false)
+Bezier::Bezier(const Eigen::VectorXd &px, const Eigen::VectorXd &py, double z, double Tf) : PathSection(true)
 {
 
     // Resize Control_points_ to 2 rows and px.size() columns
@@ -30,7 +30,8 @@ Eigen::Vector3d Bezier::eq_pd(double t)
     Eigen::Vector3d pd_t;
     /* Make sure the path parameter is betwen 0 and 1*/
     t = this->limitGamma(t);
-    
+    t = t - std::floor(t);
+
     int numCPoints = Control_points_.cols();
     Eigen::Vector2d Pos = deCasteljau(t, Control_points_, numCPoints, numCPoints);
 
@@ -50,6 +51,7 @@ Eigen::Vector3d Bezier::eq_d_pd(double t)
 
     /* Make sure the path parameter is betwen 0 and 1*/
     t = this->limitGamma(t);
+    t = t - std::floor(t);
 
     Eigen::Matrix2Xd Der_P = bezier_derivative(Control_points_);
     int numCPoints = Der_P.cols();
@@ -71,6 +73,7 @@ Eigen::Vector3d Bezier::eq_dd_pd(double t)
 
     /* Make sure the path parameter is betwen 0 and 1*/
     t = this->limitGamma(t);
+    t = t - std::floor(t);
 
     Eigen::Matrix2Xd Der_P = bezier_derivative(Control_points_);
     Eigen::Matrix2Xd Sec_der_P = bezier_derivative(Der_P);

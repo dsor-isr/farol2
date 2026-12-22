@@ -101,7 +101,10 @@ void DistributedPlannerNode::LoadParameters()
 
     discovery_mode_ = this->declare_parameter<bool>("discovery_mode", true);
 
-    vehicle_name_ = this->declare_parameter<std::string>("vehicle_name", "myellow0");
+    const auto vehicle_name = declare_parameter<std::string>("vehicle_name", "myellow");
+    const auto vehicle_id = declare_parameter<int>("vehicle_id", 0);
+
+    vehicle_name_ = vehicle_name + std::to_string(vehicle_id);
 
     warm_start_ = this->declare_parameter<bool>("warm_start", false);
     // Synchronizing stuff
@@ -171,6 +174,9 @@ void DistributedPlannerNode::initialiseServices()
     get_planner_config_srv_ = this->create_service<farol2_motion_planning::srv::GetPlannerConfig>(
         "/distributed_planner/" + vehicle_name_ +"/"+ TOPIC_SRV_GET_PLANNER_CONFIG,
         std::bind(&DistributedPlannerNode::getPlannerConfigService, this, std::placeholders::_1, std::placeholders::_2));
+
+    spawn_bezier_client_ = this->create_client<farol2_planning::srv::SpawnBezier>("/"+ vehicle_name_+"/SpawnBezier");
+    set_bezier_speed_client_ = this->create_client<farol2_planning::srv::SetBezierSpeed>("/"+ vehicle_name_+"/SetBezierSpeed");
 }
 
 void DistributedPlannerNode::initialiseSubscribers()
@@ -547,6 +553,7 @@ void DistributedPlannerNode::publishVoronoiEdges(const VoronoiCell &cell, const 
     array.markers.push_back(std::move(marker));
     voronoi_edges_pub_->publish(array);
 }
+
 // ------------------------------------------------------------------------------------------------------------------//
 // -------------------------------------------------Services---------------------------------------------------------//
 // ------------------------------------------------------------------------------------------------------------------//
@@ -838,6 +845,47 @@ void DistributedPlannerNode::setObstaclesService(const std::shared_ptr<farol2_mo
 
     RCLCPP_INFO_STREAM(this->get_logger(), res->message);
     // publishLog(res->message);
+}
+
+void DistributedPlannerNode::callSpawnBezier(const std::vector<double>& px, const std::vector<double>& py, int bez_deg, double tf)
+{
+    if (px.size() != static_cast<size_t>(bez_deg + 1) || py.size() != px.size()) {
+        RCLCPP_ERROR(this->get_logger(),
+                     "SpawnBezier: px and py must have bez_deg + 1 = %d elements (got %zu and %zu)",
+                     bez_deg + 1, px.size(), py.size());
+        return;
+    }
+
+    if (!spawn_bezier_client_->wait_for_service(std::chrono::seconds(2))) {
+        RCLCPP_ERROR(this->get_logger(), "Service SpawnBezier not available");
+        return;
+    }
+
+    auto request = std::make_shared<farol2_planning::srv::SpawnBezier::Request>();
+    request->px = px;
+    request->py = py;
+    request->bez_deg = bez_deg;
+    request->tf = tf;
+
+    spawn_bezier_client_->async_send_request(
+        request,
+        [this, px, py, tf](rclcpp::Client<farol2_planning::srv::SpawnBezier>::SharedFuture future) {
+            auto response = future.get();
+            (void)response;
+            RCLCPP_INFO(this->get_logger(), "SpawnBezier responded");
+
+            if (!set_bezier_speed_client_->wait_for_service(std::chrono::seconds(2))) {
+                RCLCPP_ERROR(this->get_logger(), "Service SetBezierSpeed not available");
+                return;
+            }
+
+            auto speed_req = std::make_shared<farol2_planning::srv::SetBezierSpeed::Request>();
+            speed_req->px = px;
+            speed_req->py = py;
+            speed_req->tf = tf;
+
+            set_bezier_speed_client_->async_send_request(speed_req);
+        });
 }
 
 // ------------------------------------------------------------------------------------------------------------------//
@@ -1153,6 +1201,18 @@ void DistributedPlannerNode::commitDistributedIteration()
 
     publishVoronoiEdges(cell_history_.back(), Eigen::Vector2d(pending.start_state.x, pending.start_state.y));
 
+    const Eigen::MatrixXd& cp = control_points_history_.back();
+    const int n_points = static_cast<int>(cp.cols());
+
+    std::vector<double> px(n_points), py(n_points);
+    for (int i = 0; i < n_points; ++i)
+    {
+        px[i] = cp(0, i);
+        py[i] = cp(1, i);
+    }
+
+    callSpawnBezier(px, py, n_points - 1, tf_history_.back());
+
 }
 
 void DistributedPlannerNode::runDistributedSchemeIteration()
@@ -1241,7 +1301,6 @@ void DistributedPlannerNode::runDistributedSchemeIteration()
 
         VoronoiCell current_cell = DistributedUtils::getVoronoiNeighbors(eigen_state, eigen_neighbors, cell_margin_);
 
-        //publishVoronoiEdges(current_cell, eigen_state);
 
         for (const Eigen::Vector3d& edge : current_cell.edges)
         {

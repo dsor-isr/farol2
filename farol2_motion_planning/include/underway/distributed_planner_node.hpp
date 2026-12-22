@@ -34,6 +34,9 @@
 #include <farol2_motion_planning/srv/run_optimization.hpp>
 #include <farol2_motion_planning/srv/get_planner_config.hpp>
 
+#include <farol2_planning/srv/spawn_bezier.hpp>
+#include <farol2_planning/srv/set_bezier_speed.hpp>
+
 constexpr char TOPIC_PUB_ALIVE[] = "node_alive";
 constexpr char TOPIC_PUB_LOG[] = "mission_log";
 constexpr char TOPIC_PUB_STATE[] = "neighbor_state";
@@ -101,6 +104,9 @@ private:
     rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr planning_alive_pub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr mission_log_pub_;
 
+    // Client
+    rclcpp::Client<farol2_planning::srv::SpawnBezier>::SharedPtr spawn_bezier_client_;
+    rclcpp::Client<farol2_planning::srv::SetBezierSpeed>::SharedPtr set_bezier_speed_client_;   
     // Timer for alive status
     rclcpp::TimerBase::SharedPtr alive_timer_;
 
@@ -260,6 +266,9 @@ private:
     void getPlannerConfigService(const std::shared_ptr<farol2_motion_planning::srv::GetPlannerConfig::Request> req,
                                  std::shared_ptr<farol2_motion_planning::srv::GetPlannerConfig::Response> res);
     
+    // Client
+    void callSpawnBezier(const std::vector<double>& px, const std::vector<double>& py, int bez_deg, double tf);
+
     // Distributed stuff
     void startDistributedSolve(std::chrono::nanoseconds budget);
     void checkDistributedSolveDeadline();

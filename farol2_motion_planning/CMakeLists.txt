@@ -18,6 +18,7 @@ find_package(rosidl_default_generators REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(casadi REQUIRED)
 find_package(visualization_msgs REQUIRED)
+find_package(farol2_planning REQUIRED)
 
 
 # Find CasADi
@@ -121,6 +122,7 @@ ament_target_dependencies(${PROJECT_NAME}_core
   nav_msgs
   geometry_msgs
   visualization_msgs
+  farol2_planning
 )
 
 target_include_directories(${PROJECT_NAME}_core PUBLIC

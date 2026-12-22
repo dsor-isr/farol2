@@ -79,7 +79,14 @@ bool PathNode::loadSectionIntoPath(PathSection * section) {
   bool success = this->path_->addPathSection(section);
 
   /* If not added successfully, free the memory used for that section */
-  if(!success) delete section;
+  if(!success) {
+    delete section;
+  } else {
+
+    std::pair<double, double> limits = this->path_->getMinMaxGamma();
+    RCLCPP_INFO(this->get_logger(), "Path gamma limits: min = %.3f, max = %.3f",
+                limits.first, limits.second);
+  }
 
   return success;
 }
