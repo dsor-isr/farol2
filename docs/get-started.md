@@ -98,23 +98,24 @@ shows what else it can do: dive, missions, plots, tuning.
 ## 7. Run a cooperative mission
 
 In cooperative path following (CPF), each vehicle follows its own path while the
-fleet adjusts their speeds so they stay level with each other. The three Medusas
-in this scenario form the CPF fleet `medusas`.
+fleet adjusts their speeds so they stay level with each other. The vehicles start
+in no fleet; Polar puts them in one when you upload the mission.
 
 1. Click **CPF** at the top. Set **Length** to 60, **Width** to 20,
    **Reference speed** to 0.4 and **Vehicle spacing** to 5, tick the three
    vehicles, then click **Place at vehicles** and **Show fleet**. Each vehicle
-   gets a lane of the same lawnmower:
+   gets a lane of the same lawnmower. Polar names the fleet `fleet1`; type
+   `medusas` in **Fleet name** instead:
 
-    ![Polar's fleet planner with three parallel lanes placed at the vehicles](assets/get-started/cpf-plan.webp)
+    ![Polar's fleet planner with three parallel lanes placed at the vehicles and the fleet name medusas](assets/get-started/cpf-plan.webp)
 
-2. Click **Upload fleet**, then **Start fleet**. Each vehicle reports
-   **PF + CPF start acknowledged** and heads for its lane; along the way they
-   stay abreast:
+2. Click **Upload fleet**, then **Start fleet**. Each vehicle joins `medusas`,
+   reports **PF + CPF start acknowledged** and heads for its lane; along the way
+   they stay abreast:
 
-    ![The three vehicles side by side on their lanes, a few minutes into the mission](assets/get-started/cpf-running.webp)
+    ![The three vehicles in fleet medusas on their lanes, a few minutes into the mission](assets/get-started/cpf-running.webp)
 
-3. **Stop fleet** ends the mission.
+3. **Stop fleet** ends the mission. The vehicles stay in `medusas` for the next one.
 
 [farol2_cpf](../farol2_cpf/README.md) explains how the coordination works.
 

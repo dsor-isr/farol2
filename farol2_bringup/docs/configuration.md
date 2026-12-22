@@ -11,14 +11,13 @@ are `bluerov`, `delfim`, `magicelectric`, `mblack`, `mred`, and `myellow`.
 
 Name plus ID forms the ROS namespace and TF frame prefix. For example,
 `vehicle_name=myellow`, `vehicle_id=1` gives `/myellow1` and frames such as
-`myellow1/base_link`. A CPF participant's numeric ID also indexes its adjacency
-matrix; IDs must be unique within its fleet and fit the configured matrix.
+`myellow1/base_link`.
 
 When `vehicle_id` is empty, the sim/real wrappers query the selected ROS domain
 for 0.25 wall seconds and choose the first unused nonnegative numeric suffix.
 The pool covers namespaces from all vehicle names, not just the requested model.
 Discovery errors fall back to `0`; concurrent launches do not reserve IDs. Use
-explicit IDs for configured fleets. The three-Medusa launcher fixes IDs to
+explicit IDs for repeatable names. The `three_medusas_cpf` scenario fixes them to
 `mred0`, `myellow1`, and `mblack2`.
 
 ## Launch arguments by entry point
@@ -27,15 +26,14 @@ The meanings and common defaults are in the [README](../README.md#configuration)
 
 | Launch file | Accepted arguments |
 | --- | --- |
-| `start_farol2.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `use_sim_time`, `cpf`, `cpf_fleet` |
-| `start_vehicle_sim.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `cpf`, `cpf_fleet`, `ros_domain_id`, `world`, `current_speed`, `current_angle`, `clock_timeout`, `initial_position`, `initial_yaw` |
-| `start_vehicle_real.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `cpf`, `cpf_fleet` |
+| `start_farol2.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `use_sim_time` |
+| `start_vehicle_sim.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use`, `ros_domain_id`, `world`, `current_speed`, `current_angle`, `clock_timeout`, `initial_position`, `initial_yaw` |
+| `start_vehicle_real.launch.py` | `vehicle_name`, `vehicle_id`, `config_to_use` |
 | `start_world.launch.py` | `ros_domain_id`, `world`, `speedup` |
 
 The core stack includes navigation, allocation, inner loops, waypoint, path
-following, planning, and the description publisher. CPF has an explicit
-top-level inclusion argument; there is no uniform enable switch for every
-subsystem. Included package launchers can have additional arguments, but their
+following, planning, CPF, and the description publisher, always; there is no
+enable switch for individual subsystems. Included package launchers can have additional arguments, but their
 declarations, inheritance, and forwarding differ.
 
 The core entry point has no clock-readiness check. Simulated vehicle startup
@@ -60,7 +58,7 @@ several IDs. Later parameter sources override earlier matching values.
 | `path_following.yaml` | `path_following` | Default, then selected profile file. |
 | `planning.yaml` | `paths`, `console_parser`, `vertical_manager` | Default only. |
 | `sim.yaml` | `vehicle_sim` | Default, selected profile, shared world YAML, then `use_sim_time=true`. |
-| `cpf.yaml` | `cpf` | Required default, optional selected profile, then launch-provided ID and clock choice. |
+| `cpf.yaml` | `cpf` | Required default, optional selected profile, then the launch-provided clock choice. |
 
 Inner-loop, path-following, and simulation launchers add the selected file path
 without CPF's explicit existence check. Provide the intended files rather than
@@ -69,15 +67,15 @@ launchers load the same default file twice. No alternate profiles are currently
 supplied in this repository.
 
 Most package launchers pass identity/clock values before vehicle YAML, so a
-matching YAML value can override them. CPF applies identity and clock after YAML;
+matching YAML value can override them. CPF applies the clock choice after YAML;
 simulation applies `use_sim_time=true` last. Avoid copying launch-supplied clock
 and frame-prefix overrides into vehicle files unintentionally. The supplied
 `planning.yaml` files also set the mission parser's own `vehicle_id` to `3`;
-this overrides that node's parameter, not its ROS namespace or CPF identity.
+this overrides that node's parameter, not its ROS namespace.
 
-CPF defaults exist for `mred`, `myellow`, and `mblack`. Other supplied vehicles
-need a CPF configuration or `cpf=false`. Starting CPF's process does not start
-cooperation: its Start service and path-following mission are separate operations.
+Every supplied vehicle has a CPF configuration. CPF starts in no fleet and
+stopped: a mission assigns its fleet (SetFleet) and starts it, separately from
+path following.
 
 ## Simulation worlds
 

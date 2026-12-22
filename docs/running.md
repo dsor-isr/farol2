@@ -44,7 +44,7 @@ The scenarios in [farol2_bringup/scenarios](../farol2_bringup/scenarios/):
 | `calm_myellow` | `sample.contained_calm` | Isaac Sim | `myellow0` |
 | `calm_bluerov` | `sample.contained_calm` | Isaac Sim | `bluerov0` |
 | `expo_3medusa` | `lisbon.expo` | Isaac Sim | `myellow0`, `myellow1`, `myellow2` |
-| `three_medusas_cpf` | `lisbon.belem` | built-in | `mred0`, `myellow1`, `mblack2` in CPF fleet `medusas`; see the [CPF example](../farol2_cpf/docs/simulation-example.md) |
+| `three_medusas_cpf` | `lisbon.belem` | built-in | `mred0`, `myellow1`, `mblack2`, for the [CPF example](../farol2_cpf/docs/simulation-example.md) |
 
 ### Writing a scenario
 
@@ -64,7 +64,6 @@ vehicles:
     position: [0, 0, 0]            # start, NED metres from the world's zero (default 0)
     yaw: 90                        # degrees from north (default 0)
     config: default                # optional configuration profile
-    cpf: medusas                   # optional CPF fleet; the profile needs a cpf.yaml
 ```
 
 A world fixes where its zero is on Earth, and vehicle positions are relative to
@@ -106,7 +105,7 @@ ros2 launch farol2_bringup start_world.launch.py world:=lisbon.belem ros_domain_
 
 ```sh
 ros2 launch farol2_bringup start_vehicle_sim.launch.py world:=lisbon.belem \
-  vehicle_name:=magicelectric vehicle_id:=0 ros_domain_id:=41 cpf:=false
+  vehicle_name:=magicelectric vehicle_id:=0 ros_domain_id:=41
 ```
 
 A vehicle starts only if `/clock` advances within `clock_timeout` (default 5 s).
@@ -121,14 +120,11 @@ without FAROL 2's vehicle simulator:
 
 ```sh
 ROS_DOMAIN_ID=41 ros2 launch farol2_bringup start_farol2.launch.py \
-  vehicle_name:=myellow vehicle_id:=0 use_sim_time:=true cpf:=false
+  vehicle_name:=myellow vehicle_id:=0 use_sim_time:=true
 ```
 
 The simulator publishes measurements under `/myellow0/sensor/` and consumes the
-actuator commands. This launcher does not wait for `/clock`. For cooperation, set
-`cpf:=true` and the same `cpf_fleet` on every vehicle (each needs a CPF
-configuration), then follow the
-[CPF mission workflow](../farol2_cpf/docs/operation.md#starting-a-cooperative-mission).
+actuator commands. This launcher does not wait for `/clock`.
 
 ### Real vehicle
 
@@ -136,7 +132,7 @@ Start the sensor and actuator drivers separately, then the stack, on wall time:
 
 ```sh
 ROS_DOMAIN_ID=41 ros2 launch farol2_bringup start_vehicle_real.launch.py \
-  vehicle_name:=magicelectric vehicle_id:=0 cpf:=false
+  vehicle_name:=magicelectric vehicle_id:=0
 ```
 
 This launcher is a deployment template: its driver include is commented out.

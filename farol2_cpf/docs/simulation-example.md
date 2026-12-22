@@ -10,7 +10,7 @@ configuration and interfaces, see the [CPF README](../README.md).
 Build the workspace, then start the three-Medusa fleet in ROS domain 41 as
 described in the [running guide](../../docs/running.md#scenarios):
 `ROS_DOMAIN_ID=41 farol up three_medusas_cpf`. The vehicle stacks run with
-simulation time and CPF present but coordination disabled.
+simulation time, and CPF in no fleet and stopped.
 
 ## Load and start the mission
 
@@ -21,7 +21,8 @@ ROS_DOMAIN_ID=41 ros2 run farol2_cpf three_medusas_demo
 ```
 
 The demo requires `use_sim_time=true` on all three path followers. It waits for
-navigation, stops any previous PF/CPF mission, then loads parallel 100 m paths
+navigation, stops any previous PF/CPF mission, puts the three vehicles in CPF
+fleet `medusas` (fully connected), then loads parallel 100 m paths
 with 10 m lateral spacing relative to the first vehicle's navigation origin.
 It sets nominal speed to 0.7 m/s, initializes gamma to zero, enables CPF on all
 participants, and starts their path followers. It exits after those requests;
@@ -40,7 +41,7 @@ ROS_DOMAIN_ID=41 ros2 topic echo /cpf/medusas/gamma
 ROS_DOMAIN_ID=41 ros2 topic echo /mred0/path_following/vc
 ```
 
-Gamma samples identify their senders through `vehicle_id`; the local correction
+Gamma samples name their senders (`vehicle`); the local correction
 can be positive or negative. It is zero without fresh local data or usable
 neighbors. See [gain selection](cpf-theory.md#gain-selection) when changing path
 length, speed or controller gains.
@@ -56,14 +57,12 @@ done
 To disable only cooperation on one vehicle and keep its PF running:
 
 ```sh
-ROS_DOMAIN_ID=41 ros2 service call /mred0/cooperative/Stop std_srvs/srv/Trigger '{}'
+ROS_DOMAIN_ID=41 ros2 service call /mred0/cpf/Stop std_srvs/srv/Trigger '{}'
 ```
 
 ## Other vehicle sets and simulators
 
-The fleet launcher and demo script use the fixed names `mred0`, `myellow1`, and
-`mblack2`. For other fleets, use the [external-simulator or vehicle-stack workflow](../../docs/running.md)
-with CPF enabled and matching fleet names. For example, three Yellow vehicles
-can use IDs 0, 1, and 2 with corresponding paths. Load the mission through the
-planning/PF interfaces and follow the
-[cooperative mission workflow](operation.md#starting-a-cooperative-mission).
+The scenario and demo script use the fixed names `mred0`, `myellow1`, and
+`mblack2`. For other vehicles, plan the mission in
+[Polar](https://github.com/dsor-isr/polar), which assigns the fleet, or follow
+the [cooperative mission workflow](operation.md#assigning-a-fleet) by hand.

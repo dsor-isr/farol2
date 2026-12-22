@@ -11,7 +11,7 @@ subsystems while each package keeps its own algorithms and ROS interfaces.
 The core stack starts the robot description/TF publisher, navigation, allocation,
 inner loops, waypoint control, path following, and planning. Planning includes the
 path node, mission parser, and vertical manager. Cooperative path following (CPF)
-is optional and starts with coordination disabled.
+always runs, in no fleet and stopped until a mission assigns a fleet and starts it.
 
 | Entry point | Role |
 | --- | --- |
@@ -49,8 +49,6 @@ files. Scenarios for `farol up` are in [scenarios/](scenarios/).
 | `vehicle_name` | Configuration directory and Xacro model; default `magicelectric` for single-vehicle entry points. |
 | `vehicle_id` | Numeric namespace suffix. Sim/real entry points discover an ID when empty; the core entry point defaults to `0`. |
 | `config_to_use` | Vehicle profile folder; default `default`. Overrides currently apply only to inner loops, path following, simulation, and CPF. |
-| `cpf` | Include CPF; default true. Requires a vehicle `cpf.yaml`, currently supplied only for the Medusas. |
-| `cpf_fleet` | CPF communication group; default `medusas`. Does not select a ROS domain. |
 | `use_sim_time` | Core-stack clock choice; default false. Sim/real wrappers select true/false respectively. |
 | `ros_domain_id` | Simulation domain, integer 0–232; default `0`, overriding the shell's `ROS_DOMAIN_ID`. Real/core entry points inherit the shell domain. |
 | `world` | Simulation world, `farol2_sim/worlds/<world>.yaml`; default `lisbon.belem`. Use the same world for the world launcher and its vehicles. |
@@ -73,6 +71,6 @@ references, and actuator commands through their package interfaces.
 The world clock publishes `/clock` (`rosgraph_msgs/msg/Clock`, reliable,
 transient-local, depth 1). TF uses `/tf` and `/tf_static`
 (`tf2_msgs/msg/TFMessage`), with vehicle-prefixed frame names. CPF progress is
-shared on `/cpf/<fleet>/gamma`; its start/stop services remain vehicle-scoped.
+shared on `/cpf/<fleet>/gamma`; its services, such as SetFleet, are vehicle-scoped.
 Temporary discovery nodes inspect the ROS graph and `/clock` during startup.
 There is no bringup process-manager service.
