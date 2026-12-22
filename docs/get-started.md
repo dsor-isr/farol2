@@ -1,9 +1,17 @@
 # Your first simulation
 
 From nothing to three Medusas at Lisbon's Expo in Isaac Sim, steered from a map in
-your browser.
-Everything runs in Docker, so you don't install ROS, and everything goes in
-`~/dsor`. Allow about an hour; most of it is downloading.
+your browser. Everything goes in `~/dsor`. Allow about an hour; most of it is
+downloading.
+
+FAROL 2 runs one of two ways. Pick yours in any tab below and the whole page
+follows:
+
+- **Docker**: FAROL 2 builds and runs in containers, so you don't install ROS.
+- **Native**: FAROL 2 builds and runs on your machine, with ROS 2 Jazzy on
+  Ubuntu 24.04.
+
+Isaac Sim and Polar run in Docker either way.
 
 ## What you need
 
@@ -14,6 +22,9 @@ Everything runs in Docker, so you don't install ROS, and everything goes in
 - git and tmux: `sudo apt install git tmux` on Ubuntu.
 - A GitHub account with an [SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
 - About 45 GB of free disk space.
+- Native only: Ubuntu 24.04 with
+  [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)
+  (`ros-jazzy-desktop` and `ros-dev-tools`).
 
 ## 1. Get FAROL 2
 
@@ -27,20 +38,41 @@ farol2/farol2_cli/install.sh
 `install.sh` installs the `farol` command and adds two lines to `~/.bashrc`.
 Open `~/.bashrc` and add these two lines **above** them:
 
-```bash
-export FAROL_ENV=docker                     # build and run FAROL 2 in Docker
-export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac  # where Isaac Sim will be
-```
+=== "Docker"
+
+    ```bash
+    export FAROL_ENV=docker                     # build and run FAROL 2 in Docker
+    export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac  # where Isaac Sim will be
+    ```
+
+=== "Native"
+
+    ```bash
+    source /opt/ros/jazzy/setup.bash            # ROS 2, on your machine
+    export FAROL_ISAAC_ROOT=~/dsor/Farol-Isaac  # where Isaac Sim will be
+    ```
 
 ## 2. Build FAROL 2
 
 Open a new terminal, so the changes apply, then:
 
-```bash
-farol ws use dsor_simulation_ws   # every terminal now works in this workspace
-farol env build                   # the image with ROS 2 and the dependencies, about 2 GB
-farol build                       # compile FAROL 2, in a container
-```
+=== "Docker"
+
+    ```bash
+    farol ws use dsor_simulation_ws   # every terminal now works in this workspace
+    farol env build                   # the image with ROS 2 and the dependencies, about 2 GB
+    farol build                       # compile FAROL 2, in a container
+    ```
+
+=== "Native"
+
+    ```bash
+    farol ws use dsor_simulation_ws   # every terminal now works in this workspace
+    sudo rosdep init                  # only if you have never used rosdep
+    rosdep update
+    rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src -y   # the dependencies
+    farol build                       # compile FAROL 2
+    ```
 
 ## 3. Get Isaac Sim and Polar
 

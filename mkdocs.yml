@@ -53,6 +53,7 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
+    - content.tabs.link  # one Docker/Native choice switches every tab
     - content.action.edit
     - content.action.view
     - toc.follow

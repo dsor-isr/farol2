@@ -63,7 +63,9 @@ source "$HOME/.local/share/farol/farol.bash"
 In a new terminal, install the dependencies and build:
 
 ```bash
-rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src --rosdistro jazzy -r -y
+sudo rosdep init   # only if you have never used rosdep
+rosdep update
+rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src -y
 farol build
 ```
 
