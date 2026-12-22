@@ -14,18 +14,15 @@ FROM ros:${ROS_DISTRO}-ros-base
 ARG DEBIAN_FRONTEND=noninteractive
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# ccache keeps compiled objects between throwaway containers. rosbridge is for
-# farol up --rosbridge (Polar); no package depends on it.
+# ccache keeps compiled objects between throwaway containers.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ccache "ros-${ROS_DISTRO}-rosbridge-suite" \
+ && apt-get install -y --no-install-recommends ccache \
  && rm -rf /var/lib/apt/lists/*
 
 # Install what the package manifests declare. The build context (mounted, not
 # copied) holds only package.xml files.
-# Eigen3 is not a rosdep key: the same packages also declare 'eigen'.
 RUN --mount=type=bind,target=/tmp/farol2 \
     apt-get update \
  && rosdep update --rosdistro "${ROS_DISTRO}" \
- && rosdep install --from-paths /tmp/farol2 --ignore-src --rosdistro "${ROS_DISTRO}" \
-        --skip-keys "Eigen3" -y \
+ && rosdep install --from-paths /tmp/farol2 --ignore-src --rosdistro "${ROS_DISTRO}" -y \
  && rm -rf /var/lib/apt/lists/*

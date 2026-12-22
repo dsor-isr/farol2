@@ -13,6 +13,7 @@
   <exec_depend>farol2_sim</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>rosbridge_server</exec_depend>  <!-- the rosbridge farol up starts for Polar -->
 
   <test_depend>ament_copyright</test_depend>
 
