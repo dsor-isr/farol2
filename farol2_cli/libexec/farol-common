@@ -91,3 +91,15 @@ farol_path_is_colcon_ignored() {
 
     return 1
 }
+
+# Sets REPLY to the ROS domain farol uses when ROS_DOMAIN_ID is not set: 1 to
+# 100, picked from the user and machine ($1, default USER@HOSTNAME), so people
+# on one network do not share a domain. shell/farol.bash computes the same.
+farol_default_domain() {
+    local key="${1:-${USER:-$(id -un)}@${HOSTNAME:-$(uname -n)}}" hash=0 code i
+    for ((i = 0; i < ${#key}; i++)); do
+        printf -v code '%d' "'${key:i:1}"
+        hash=$(((hash * 31 + code) % 1000003))
+    done
+    REPLY=$((hash % 100 + 1))
+}

@@ -8,7 +8,8 @@
 - rudder-angle-driven yaw torque model,
 - through-water velocity from upstream state.
 
-It is designed as a focused rotational filter for yaw dynamics, updating yaw-rate and yaw channels.
+It writes the estimated yaw rate to shared state. Estimated yaw is diagnostic;
+upstream attitude and its rotation matrix remain unchanged. See the [README](../README.md).
 
 ## State and model
 
@@ -57,29 +58,32 @@ $$
 
 The IMU yaw-rate and IMU orientation yaw are each prefiltered with moving-average windows.
 
-Because moving-average introduces delay, the filter keeps a short history of predicted states. A joint correction with measurement vector $z=[z_r, z_{\psi}]^T$ is applied to the delayed state, then states are re-propagated to the present sample. This aligns EKF correction with delayed measurement timing.
+The filter keeps `floor((window - 1)/2)` history intervals plus the current step.
+A joint correction with $z=[z_r,z_{\psi}]^T$ is applied to the oldest buffered
+state, then predictions are replayed to the present. The history advances on
+pipeline ticks, while averages advance on accepted IMU snapshots. The timing
+approximation is best when IMU updates and pipeline ticks have matching cadence;
+it does not align updates using measurement timestamps.
 
 ## Input dependencies
 
 - IMU angular velocity (`imu.angular_velocity.z`).
 - IMU orientation quaternion (`imu.orientation`) used to extract yaw measurement.
-- Rudder angle command (`rudder_angle`).
-- Through-water velocity (`velocity_through_water_ned`) from shared state.
+- Control surface angle measurement (`control_surface_angle`).
+- Through-water velocity (`velocity_through_water`) from shared state, expressed in the body frame.
 
 ## Outputs written/published
 
 Shared state:
 
 - `angular_velocity.z` (deg/s) is replaced by EKF estimate.
-- `attitude.yaw` (deg) is replaced by EKF estimate.
+- `attitude.yaw` and `rotation_bn` are left unchanged.
 
 Debug topics:
 
-- `torque_bias`
-- `yaw_rate_filtered`
-- `yaw_rate_ekf/current_yaw_rate`
-- `yaw_rate_ekf/delayed_yaw_rate`
-- `yaw_rate_ekf/innovation`
+- `yaw_rate_ekf/debug` (`farol2_nav/msg/YawRateEkfDebug`): estimated/measured yaw
+  and yaw rate, estimated torque bias/gain, and model torque. Published angular
+  values use degrees and degrees/s; calculations use radians.
 
 ## Parameters
 
@@ -103,8 +107,12 @@ Dynamics:
 - `inertia`
 - `damping`
 - `damping_quadratic`
-- `torque_gain`
-- `rudder_arm`
+- `m_uv` (surge/sway coupling), `rudder_arm`
+- `K_L`, `K_D0`, `K_D1` (lift/drag coefficients in the rudder-flow model)
+
+`torque_gain` is declared but currently unused. The estimated gain state starts
+at 1 regardless of that parameter. Model values must match the vehicle; see
+[the complete template](../config/nav.yaml) for defaults and units.
 
 Measurement prefilter:
 
@@ -124,10 +132,26 @@ Request fields:
 - `measurement_noise_yaw_rate`
 - `measurement_noise_yaw`
 
-All values must be positive.
+Supply all six noise values as finite positive variances. Tuning does not reset
+state/history or save parameters. See [service semantics](pipeline.md#diagnostics-and-tuning).
 
 ## Assumptions and limitations
 
 - Rudder torque model is intentionally simple and should be treated as an approximation.
-- Filter writes both yaw-rate and yaw channels to shared state.
+- This stage writes yaw rate only; downstream attitude/rotation still come from
+  the earlier stage.
 - Quality depends on realistic damping/inertia parameters and consistent rudder units.
+
+The rudder input is the first control-surface angle in degrees. Its flow uses
+`[u, v - r*rudder_arm]`, so local flow and yaw rate affect the torque. There is
+no rudder-angle clamp in this stage.
+
+Valid water velocity and rudder feedback are needed on every compute tick; held
+values count as available. Before initialization, valid upstream yaw/rate or an
+accepted raw IMU sample is also needed. After initialization, prediction continues
+without new IMU; correction happens only on a valid IMU snapshot.
+
+Unlike sample-and-hold, this filter reads raw IMU z rate and quaternion yaw without
+sensor-mount rotation or quaternion normalization. Use an aligned, normalized IMU
+input. Noise/covariance parameters use internal units: rad/s, rad, N·m and a
+dimensionless gain; process values specify variance growth per second.

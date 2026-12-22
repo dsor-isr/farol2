@@ -1,37 +1,60 @@
-# paths Node
-This node deals with the rationale previously explained in the *paths* documentation. It manages and deploys paths for the vehicles to follow. A detailed exaplanation is offered here:
+# Paths and speed profiles
 
-* [Implementation](implementation.md)
+See the [README](../README.md) for the node overview. Path service endpoints are
+vehicle-relative, directly under `/<vehicle>/`.
 
-## Diagram
-![paths Diagram](img/paths.png)
+## Coordinates, composition and progress
 
-## Subscribers
-| Subscribers | msgs type | Purpose |
-| ----------- | -------------- | --------- |
-| /#vehicle#/path_following/gamma | [std\_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | The coordination state of a certain vehicle with respect to others on the network |
-| /#vehicle#/nav/filter/state | farol\_msgs/NavigationState | The navigation state of the vehicle after filtering                               |
+Path coordinates use x=northing, y=easting in metres. Lines add `ref_point` to
+start/end coordinates. Arc/circle/Bernoulli centres use the same horizontal
+reference. The third coordinate is geometric; it does not command depth.
+The current closest-point vehicle position uses navigation altimeter as z, so
+horizontal paths and separate vertical control are the intended integration.
 
-## Publishers
-| Publishers | msgs type | Purpose |
-| ----------- | -------------- | --------- |
-| "/#vehicle#/path_following/path_data" | [paths/PathData](PathData.md) | Message with the path data on a certain point (curvature, tangent, velocity, etc.) |
-| "/#vehicle#/path_following/virtual_state" | farol\_msgs/StateConsole | Vehicle state message                                                              |
+A line's local gamma is [0,1]. An arc uses angle divided by pi, so its span is
+arc angle/pi, not always 1. Composite gamma concatenates each section's actual
+span. Composition does not check endpoint/tangent continuity; construct compatible
+joins. Circle/Bernoulli sections are noncomposable and use periodic equations
+with effectively unbounded progress. Their completion must be managed externally.
+
+The first section determines simple/composite behavior. Noncomposable shapes
+cannot be mixed with other sections. Geometry and speed profiles are independent
+ordered lists; each speed append needs an unmatched geometry section. If fewer
+speed profiles exist, later/out-of-range evaluation uses the last available
+profile's `default_speed`. An empty speed list yields zero progress rate.
+
+`SetConstVdRabbit` uses gamma/s directly. `SetConstVdVehicle` uses m/s and divides
+by derivative norm to obtain gamma/s. Thus `vehicle_speed = vd * derivative_norm`.
+`d_vd` is the derivative with respect to gamma, zero for current constant profiles.
+Avoid zero path derivatives: the vehicle-speed implementation has a fallback for
+its main conversion but its default-speed conversion is not guarded.
+
+In incoming-gamma mode, no message is published until gamma has arrived. In
+closest-point mode, gamma is recomputed from retained navigation position; there
+is no age/finiteness gate on navigation. Position/path coordinates must match.
+Reset empties the path and restores incoming-gamma mode. The `reset_path` request
+boolean is currently ignored: any ResetPath request clears the path.
 
 ## Services
-| Services                      | msgs type                                 | Purpose                                                                  |
-| -----------                   | --------------                            | ---------                                                                |
-| /#vehicle#/ResetPath          | [paths/ResetPath](ResetPath.md)           | Reset the current assigned path                                          |
-| /#vehicle#/SetConstVdRabbit   | [paths/SetConstSpeed](SetConstSpeed.md)   | Set a constant speed for the rabbit which a certain vehicle is following |
-| /#vehicle#/SetConstVdVehicle  | [paths/SetConstSpeed](SetConstSpeed.md)   | Set a constant speed for the vehicle itself                              |
-| /#vehicle#/SetMode            | [paths/SetMode](SetMode.md)               | Set if mode of operation calculates closest point to the path or if it receives an external gamma for path progression |
-| /#vehicle#/SpawnArc2DPath     | [paths/SpawnArc2D](SpawnArc2D.md)         | Create a 2D circumference arc path                                       |
-| /#vehicle#/SpawnBernoulliPath | [paths/SpawnBernoulli](SpawnBernoulli.md) | Create a Bernoulli path                                                  |
-| /#vehicle#/SpawnCircle2DPath  | [paths/SpawnCircle2D](SpawnCircle2D.md)   | Create a 2D Circle path                                                  |
-| /#vehicle#/SpawnLineDPath     | [paths/SpawnLine](SpawnLine.md)           | Create a Line path                                                       |
 
-## Parameters
-| Parameters      | type   | Purpose                       |
-| -----------     | ----   | ---------                     |
-| frame\_id       | string | ID assigned to the path frame |
-| node\_frequency | float  | Working frequency of the node |
+| Endpoint | Type / details |
+| --- | --- |
+| `ResetPath` | [ResetPath](ResetPath.md): clear geometry, speed and mode. |
+| `SetMode` | [SetMode](SetMode.md): select incoming gamma or closest point. |
+| `SetConstVdRabbit`, `SetConstVdVehicle` | [SetConstSpeed](SetConstSpeed.md): append a progress-rate or vehicle-speed profile. |
+| `SpawnLinePath` | [SpawnLine](SpawnLine.md): append a 3D line. |
+| `SpawnArc2DPath` | [SpawnArc2D](SpawnArc2D.md): append a horizontal arc at z. |
+| `SpawnCircle2DPath` | [SpawnCircle2D](SpawnCircle2D.md): add a standalone circle. |
+| `SpawnBernoulliPath` | [SpawnBernoulli](SpawnBernoulli.md): add a standalone lemniscate. |
+
+All service types have prefix `farol2_planning/srv/`; replies contain `success`.
+Configure geometry, add speeds, select the progress mode and then start the
+path-following controller. Calls are not a transactional mission load. Check each
+response; geometry input validation is limited. Neither service success nor a
+frame label confirms that coordinates are in the intended reference.
+
+## Published data
+
+`path_following/path_data` uses [PathData](PathData.md), stamped in ROS time and
+labelled by `frame_id`. It contains no motion command; path following consumes
+its geometry and speeds. This node does not move a vehicle by itself.

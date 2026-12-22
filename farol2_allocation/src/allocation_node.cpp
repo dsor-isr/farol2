@@ -5,11 +5,15 @@
 #include <allocation_node.hpp>
 
 #include <farol2_utils/angles.hpp>
+#include <farol2_utils/parameter_utils.hpp>
+#include <rcl_interfaces/msg/parameter_descriptor.hpp>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
 
 using namespace std::chrono_literals;
 
 AllocationNode::AllocationNode() : Node("allocation_node") {
 	clock_ = this->get_clock();
+	// Keep TF handling inside the node so allocation can wait for frame data asynchronously.
 	tf_buffer_ = std::make_unique<tf2_ros::Buffer>(clock_);
 	tf_listener_ = std::make_shared<tf2_ros::TransformListener>(
 		*tf_buffer_,
@@ -33,6 +37,7 @@ void AllocationNode::loadParams() {
 	allocation_type_ = parseAllocationType(allocation_type);
 
 	frame_prefix_ = declare_parameter<std::string>("frame_prefix", "");
+	// Prefix only unqualified frames, because launch files may already provide fully scoped names.
 	const auto apply_frame_prefix = [this](const std::string & frame) {
 		if (frame_prefix_.empty() || frame.rfind(frame_prefix_, 0) == 0) {
 			return frame;
@@ -45,16 +50,6 @@ void AllocationNode::loadParams() {
 		throw std::runtime_error("allocation.thrusters.base_frame cannot be empty");
 	}
 	base_frame_ = apply_frame_prefix(base_frame_);
-
-	const auto thrust_axis = declare_parameter<std::vector<double>>("allocation.thrusters.thrust_axis");
-	if (thrust_axis.size() != 3) {
-		throw std::runtime_error("allocation.thrusters.thrust_axis must have exactly 3 values");
-	}
-	thrust_axis_ << thrust_axis[0], thrust_axis[1], thrust_axis[2];
-	if (thrust_axis_.norm() <= 1e-9) {
-		throw std::runtime_error("allocation.thrusters.thrust_axis cannot have near-zero norm");
-	}
-	thrust_axis_.normalize();
 
 	thruster_frames_ = declare_parameter<std::vector<std::string>>("allocation.thrusters.frames");
 	if (thruster_frames_.empty()) {
@@ -71,29 +66,43 @@ void AllocationNode::loadParams() {
 
 	static_thruster_allocator_ = std::make_unique<StaticThrusterAllocator>(
 		base_frame_,
-		thrust_axis_,
 		thruster_frames_);
 
+	const auto coef_fwd =
+		farol2_utils::declareVectorParameter(*this, "rpm_conversion.coef_fwd", 3);
+	const auto coef_bwd =
+		farol2_utils::declareVectorParameter(*this, "rpm_conversion.coef_bwd", 3);
+	const auto max_rpm = declare_parameter<double>("rpm_conversion.max_rpm");
+	const auto min_rpm = declare_parameter<double>("rpm_conversion.min_rpm");
+
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
+		// The rudder mode needs the propeller model because inflow depends on surge velocity.
+		const auto mode = declare_parameter<int>("rpm_conversion.mode");
+		const auto rho = declare_parameter<double>("rpm_conversion.rho");
+		const auto k_t_bp = declare_parameter<double>("rpm_conversion.K_T_BP");
+		const auto prop_pitch = declare_parameter<double>("rpm_conversion.prop_pitch");
+		const auto diameter = declare_parameter<double>("rpm_conversion.D");
+
 		rpm_converter_ = std::make_unique<ThrusterRpmConverter>(ThrusterRpmConverter::thrusterRudder(
-			0,
-			{0.00000177778, 0.0, 0.0},
-			{-0.00000177778, 0.0, 0.0},
-			1025.0,
-			0.061461915,
-			0.381,
-			0.4318,
-			2200.0,
-			-2200.0));
+			mode,
+			coef_fwd,
+			coef_bwd,
+			rho,
+			k_t_bp,
+			prop_pitch,
+			diameter,
+			max_rpm,
+			min_rpm));
 	} else {
 		rpm_converter_ = std::make_unique<ThrusterRpmConverter>(ThrusterRpmConverter::staticCurve(
-			{0.00000177778, 0.0, 0.0},
-			{-0.00000177778, 0.0, 0.0},
-			5000.0,
-			-5000.0));
+			coef_fwd,
+			coef_bwd,
+			max_rpm,
+			min_rpm));
 	}
 
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
+		// Configuration angles are in degrees; the hydrodynamic model uses radians.
 		rudder_angle_min_ = declare_parameter<double>("allocation.rudder.limits.min") / 180.0 * M_PI;
 		rudder_angle_max_ = declare_parameter<double>("allocation.rudder.limits.max") / 180.0 * M_PI;
 		rudder_cm_distance_ = declare_parameter<double>("allocation.rudder.cm_distance");
@@ -103,6 +112,13 @@ void AllocationNode::loadParams() {
 		K_D0_ = declare_parameter<double>("allocation.model.K_D0");
 		K_D1_ = declare_parameter<double>("allocation.model.K_D1");
 
+		rcl_interfaces::msg::ParameterDescriptor flow_descriptor;
+		flow_descriptor.read_only = true;
+		const auto min_flow_speed = declare_parameter<double>(
+			"allocation.rudder.min_flow_speed", 0.05, flow_descriptor);
+		const auto rudder_method = declare_parameter<std::string>(
+			"allocation.rudder.method", "fixed_gain");
+
 		rudder_allocator_ = std::make_unique<RudderAllocator>(
 			rudder_angle_min_,
 			rudder_angle_max_,
@@ -110,13 +126,38 @@ void AllocationNode::loadParams() {
 			K_s_,
 			K_L_,
 			K_D0_,
-			K_D1_);
+			K_D1_, min_flow_speed);
+		rudder_allocator_->validateMethod(RudderAllocator::parseMethod(rudder_method));
+		rudder_method_callback_ = add_on_set_parameters_callback(
+			[this](const std::vector<rclcpp::Parameter> & parameters) {
+				rcl_interfaces::msg::SetParametersResult result;
+				result.successful = true;
+				try {
+					for (const auto & parameter : parameters) {
+						if (parameter.get_name() == "allocation.rudder.method") {
+							rudder_allocator_->validateMethod(
+								RudderAllocator::parseMethod(parameter.as_string()));
+						}
+					}
+				} catch (const std::exception & error) {
+					result.successful = false;
+					result.reason = error.what();
+				}
+				return result;
+			});
 
-		open_loop_ = declare_parameter<bool>("allocation.thrusters.open_loop");
 	}
 }
 
 void AllocationNode::initialiseSubscribers() {
+	inner_loop_status_sub_ = create_subscription<farol2_inner_loop::msg::InnerLoopStatus>(
+		"inner_loop_status", rclcpp::QoS(1).transient_local(),
+		[this](const farol2_inner_loop::msg::InnerLoopStatus &msg) {
+			const bool open_loop = msg.velocity_mode == "open_loop";
+			if (open_loop != open_loop_) last_received_.fill(std::nullopt);
+			open_loop_ = open_loop;
+			inner_loop_status_stamp_ = clock_->now();
+		});
 	thrust_x_sub_ = create_subscription<std_msgs::msg::Float32>(
 		TOPIC_SUB_THRUST_X,
 		rclcpp::QoS(1),
@@ -184,9 +225,10 @@ void AllocationNode::initialisePublishers() {
 		rclcpp::QoS(1));
 
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
-		rudder_command_pub_ = create_publisher<std_msgs::msg::Float32>(
-			TOPIC_PUB_RUDDER_COMMAND,
-			rclcpp::QoS(1));
+		control_surface_angle_pub_ =
+			create_publisher<farol2_interfaces::msg::ControlSurfaceAngle>(
+				TOPIC_PUB_CONTROL_SURFACE_ANGLE,
+				rclcpp::QoS(1));
 	}
 }
 
@@ -196,7 +238,7 @@ void AllocationNode::initialiseTimers() {
 		[this](){initialiseAllocationFromTF();});
 
 	auto period = std::chrono::nanoseconds(static_cast<int64_t>(1e9 / node_frequency_));
-	allocation_timer_ = create_wall_timer(period, [this]() { allocationTimerCallback(); });
+	allocation_timer_ = create_timer(period, [this]() { allocationTimerCallback(); });
 }
 
 AllocationNode::AllocationType AllocationNode::parseAllocationType(
@@ -218,6 +260,7 @@ void AllocationNode::initialiseAllocationFromTF() {
 		return;
 	}
 
+	// TF may not be populated at startup, so retry until every thruster frame is available.
 	if (!static_thruster_allocator_->initialize(*tf_buffer_, *clock_, get_logger())) {
 		return;
 	}
@@ -235,6 +278,7 @@ void AllocationNode::allocationTimerCallback() {
 	}
 
 	const auto now = clock_->now();
+	// Accept two timer periods of jitter before treating an independently received component as stale.
 	const double freshness_timeout = 2.0 / static_cast<double>(node_frequency_);
 
 	const bool thrust_x_recent = last_received_[0].has_value() && (now - *last_received_[0]).seconds() < freshness_timeout;
@@ -244,10 +288,7 @@ void AllocationNode::allocationTimerCallback() {
 	const bool torque_y_recent = last_received_[4].has_value() && (now - *last_received_[4]).seconds() < freshness_timeout;
 	const bool torque_z_recent = last_received_[5].has_value() && (now - *last_received_[5]).seconds() < freshness_timeout;
 
-	if (!(thrust_x_recent || thrust_y_recent || thrust_z_recent || torque_x_recent || torque_y_recent || torque_z_recent)) {
-		return;
-	}
-
+	// Zero stale axes so an old command cannot remain active when another axis is still updating.
 	geometry_msgs::msg::WrenchStamped body_wrench_request_msg;
 	body_wrench_request_msg.header.stamp = now;
 	body_wrench_request_msg.wrench.force.x = thrust_x_recent ? wrench_input_[0] : 0.0;
@@ -266,31 +307,55 @@ void AllocationNode::processBodyWrenchRequest(const geometry_msgs::msg::WrenchSt
 		return;
 	}
 
-	if (allocation_type_ == AllocationType::THRUST_RUDDER && mission_status_ == 0) {
+	// The inner loop owns rpm_command in open-loop. If its heartbeat stops,
+	// command zero rather than taking over using old force requests.
+	const bool open_loop_stale = open_loop_ && inner_loop_status_stamp_ &&
+		((clock_->now() - *inner_loop_status_stamp_).seconds() < 0 ||
+		(clock_->now() - *inner_loop_status_stamp_).seconds() >= 2.0 / node_frequency_);
+	if (open_loop_stale ||
+		(allocation_type_ == AllocationType::THRUST_RUDDER && mission_status_ == 0)) {
+		farol2_interfaces::msg::ThrusterRPM stopped;
+		stopped.header.stamp = msg.header.stamp;
+		stopped.rpm.assign(nr_thrusters_, 0.0);
+		if (!open_loop_ || open_loop_stale) rpm_command_pub_->publish(stopped);
+		if (control_surface_angle_pub_) {
+			farol2_interfaces::msg::ControlSurfaceAngle neutral;
+			neutral.header.stamp = msg.header.stamp;
+			neutral.angle = {0.0};
+			control_surface_angle_pub_->publish(neutral);
+		}
 		return;
 	}
+
+	if (open_loop_ && allocation_type_ == AllocationType::THRUST) return;
 
 	tau_ << msg.wrench.force.x, msg.wrench.force.y, msg.wrench.force.z,
 					msg.wrench.torque.x, msg.wrench.torque.y, msg.wrench.torque.z;
 
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
-		const auto rudder_result = rudder_allocator_->compute(nav_state_, tau_[5]);
+		const auto method = RudderAllocator::parseMethod(
+			get_parameter("allocation.rudder.method").as_string());
+		const auto rudder_result = rudder_allocator_->compute(nav_state_, tau_[5], method);
 		rudder_angle_ = rudder_result.rudder_angle_rad;
 		rudder_x_body_drag_ = rudder_result.rudder_x_body_drag;
+		// The rudder handles yaw, leaving only surge for the fixed thrusters.
 		tau_common_mode_ << tau_[0], 0.0, 0.0,
 												0.0, 0.0, 0.0;
 		forces_ = static_thruster_allocator_->allocate(tau_common_mode_);
 
 		if (!open_loop_) {
+			// Closed-loop operation publishes propeller RPM in addition to the rudder command.
 			const auto stamp = msg.header.stamp;
 			std::vector<double> forces_vec(forces_.data(), forces_.data() + forces_.size());
 
-			rpm_converter_->setSurge(nav_state_.velocity_through_water_body.x);
+			rpm_converter_->setSurge(nav_state_.velocity_through_water.x);
 			rpm_command_pub_->publish(rpm_converter_->convert(forces_vec, stamp));
 		}
 
-		rudder_command_msg_.data = farol2_utils::rad2deg(rudder_angle_);
-		rudder_command_pub_->publish(rudder_command_msg_);
+		control_surface_angle_msg_.header.stamp = msg.header.stamp;
+		control_surface_angle_msg_.angle.clear();
+		control_surface_angle_msg_.angle.push_back(farol2_utils::rad2deg(rudder_angle_));
+		control_surface_angle_pub_->publish(control_surface_angle_msg_);
 		return;
 	}
 
@@ -298,7 +363,7 @@ void AllocationNode::processBodyWrenchRequest(const geometry_msgs::msg::WrenchSt
 	const auto stamp = msg.header.stamp;
 	std::vector<double> forces_vec(forces_.data(), forces_.data() + forces_.size());
 
-	rpm_converter_->setSurge(nav_state_.velocity_through_water_body.x);
+	rpm_converter_->setSurge(nav_state_.velocity_through_water.x);
 	rpm_command_pub_->publish(rpm_converter_->convert(forces_vec, stamp));
 }
 

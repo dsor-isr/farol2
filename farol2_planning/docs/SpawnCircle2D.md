@@ -1,13 +1,9 @@
-[dsor\_paths](README.md)/SpawnCircle2D Service
-==============================================
+# SpawnCircle2DPath
 
-Service inside `paths` that spawns a 2D circle path.
+Vehicle-relative endpoint: `SpawnCircle2DPath`. Type:
+[`farol2_planning/srv/SpawnCircle2D`](../srv/SpawnCircle2D.srv).
 
-```
-float64 radius
-float64 center_x
-float64 center_y
-float64 z
----
-bool success
-```
+Add a standalone periodic circle of positive radius at center_x/center_y and z, in metres. Cannot be combined with other sections.
+
+The reply contains `success`. See [path behavior](paths.md) for composition,
+speed coverage and evaluation modes.

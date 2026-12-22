@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# The environment FAROL2 commands run in, selected by FAROL_ENV:
+#   native  (default) the host's own ROS installation, as before
+#   docker  a throwaway container from the farol2-env image, with the
+#           workspace mounted at its own path
+#
+# Other backends source this file for farol_env_exec. Run as a command, it
+# provides `farol env build`, `farol env shell` and `farol env run`.
+
+_farol_env_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=farol-common
+source "$_farol_env_dir/farol-common"
+
+FAROL_ENV_IMAGE="${FAROL_ENV_IMAGE:-farol2-env:jazzy}"
+
+# Checked here, in the caller's own shell, so a bad value stops the command
+# (a check inside $(...) would only end that subshell).
+FAROL_ENV_MODE="${FAROL_ENV:-native}"
+case "$FAROL_ENV_MODE" in
+    native|docker) ;;
+    *) farol_die "FAROL_ENV must be 'native' or 'docker', not '$FAROL_ENV_MODE'" ;;
+esac
+
+farol_env_require_image() {
+    command -v docker >/dev/null || farol_die "FAROL_ENV=docker, but docker is not installed"
+    docker image inspect "$FAROL_ENV_IMAGE" >/dev/null 2>&1 ||
+        farol_die "image $FAROL_ENV_IMAGE not found; build it with: farol env build"
+}
+
+# farol_env_exec [--workdir DIR] [--source-workspace] [--prompt] [--name NAME] -- COMMAND...
+# Replaces the current process with COMMAND, run in the selected environment
+# for the current workspace. --source-workspace loads install/setup.bash
+# first (if it exists); --prompt marks an interactive shell's prompt; --name
+# names the container (docker only).
+farol_env_exec() {
+    local root workdir="" source_ws=false prompt=false name=""
+    root="$(farol_workspace_root_or_die)"
+    while (($#)); do
+        case "$1" in
+            --workdir) workdir="$2"; shift ;;
+            --name) name="$2"; shift ;;
+            --source-workspace) source_ws=true ;;
+            --prompt) prompt=true ;;
+            --) shift; break ;;
+            *) farol_die "farol_env_exec: unknown option: $1" ;;
+        esac
+        shift
+    done
+    (($#)) || farol_die "farol_env_exec: missing command"
+    workdir="${workdir:-$root}"
+
+    # Runs before COMMAND, in both environments.
+    local setup='[[ -f "$FAROL_WS/install/setup.bash" ]] && source "$FAROL_WS/install/setup.bash"; exec "$@"'
+
+    if [[ "$FAROL_ENV_MODE" == native ]]; then
+        cd -- "$workdir"
+        if [[ "$source_ws" == true ]]; then
+            FAROL_WS="$root" exec bash -c "$setup" farol-env "$@"
+        fi
+        exec "$@"
+    fi
+
+    farol_env_require_image
+    mkdir -p "$root/.farol/home" "$root/.farol/ccache"
+
+    local docker_args=(
+        --rm --init --interactive
+        # Same network and shared memory as the host, so ROS nodes in other
+        # containers (Isaac) and on the host see each other.
+        --network host --ipc host
+        # Run as the caller: files written to the workspace stay theirs.
+        --user "$(id -u):$(id -g)"
+        --volume /etc/passwd:/etc/passwd:ro
+        --volume /etc/group:/etc/group:ro
+        # Same path inside, so the absolute paths colcon writes stay valid.
+        --volume "$root:$root"
+        --workdir "$workdir"
+        --env "FAROL_WS=$root"
+        --env "HOME=$root/.farol/home"
+        --env "CCACHE_DIR=$root/.farol/ccache"
+        --env CMAKE_C_COMPILER_LAUNCHER=ccache
+        --env CMAKE_CXX_COMPILER_LAUNCHER=ccache
+    )
+    if [[ -t 0 && -t 1 ]]; then
+        docker_args+=(--tty)
+    fi
+    if [[ -n "$name" ]]; then
+        docker_args+=(--name "$name")
+    fi
+    local variable
+    for variable in ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE RMW_IMPLEMENTATION \
+        RCUTILS_COLORIZED_OUTPUT; do
+        if [[ -n "${!variable:-}" ]]; then
+            docker_args+=(--env "$variable=${!variable}")
+        fi
+    done
+    # Bag recordings (bag_record.launch.py) go to ROSDATA_DIR: mount it, at the
+    # same path, unless the workspace mount already holds it.
+    if [[ -n "${ROSDATA_DIR:-}" ]]; then
+        mkdir -p -- "$ROSDATA_DIR" || farol_die "cannot create ROSDATA_DIR=$ROSDATA_DIR"
+        local rosdata
+        rosdata="$(cd -- "$ROSDATA_DIR" && pwd -P)"
+        if [[ "$rosdata" != "$root" && "$rosdata" != "$root"/* ]]; then
+            docker_args+=(--volume "$rosdata:$rosdata")
+        fi
+        docker_args+=(--env "ROSDATA_DIR=$rosdata")
+    fi
+    if [[ "$prompt" == true ]]; then
+        # --network host shares the host name: mark the prompt to tell them
+        # apart. Ubuntu's /etc/bash.bashrc sets PS1 and prefixes debian_chroot.
+        docker_args+=(--env debian_chroot=farol2-env)
+    fi
+
+    if [[ "$source_ws" == true ]]; then
+        exec docker run "${docker_args[@]}" "$FAROL_ENV_IMAGE" bash -c "$setup" farol-env "$@"
+    fi
+    exec docker run "${docker_args[@]}" "$FAROL_ENV_IMAGE" "$@"
+}
+
+# Everything below runs only as `farol env ...`, not when sourced.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
+
+set -euo pipefail
+IFS=$'\n\t'
+
+print_help() {
+    cat <<'EOF'
+Usage:
+  farol env build [docker build args...]   Build the farol2-env image
+  farol env shell                          Open a shell in the environment
+  farol env run [--name NAME] -- COMMAND   Run COMMAND in the environment,
+                                           with the workspace loaded
+
+FAROL_ENV selects where farol commands run: 'native' (default) or 'docker'.
+FAROL_ENV_IMAGE overrides the image name (default: farol2-env:jazzy).
+The image holds ROS 2 and farol2's dependencies, never the source code:
+rebuild it only after a package.xml dependency changes.
+EOF
+}
+
+env_build() {
+    local repo
+    repo="$(cd -- "$_farol_env_dir/../.." && pwd)"
+    [[ -f "$repo/docker/Dockerfile" ]] || farol_die "Dockerfile not found: $repo/docker/Dockerfile"
+    command -v docker >/dev/null || farol_die "docker is not installed"
+    local cmd=(docker build -f "$repo/docker/Dockerfile" -t "$FAROL_ENV_IMAGE" "$@" "$repo")
+    printf '+'
+    printf ' %q' "${cmd[@]}"
+    printf '\n'
+    exec "${cmd[@]}"
+}
+
+env_shell() {
+    (($# == 0)) || farol_die "unexpected arguments for env shell: $*"
+    local root workdir
+    root="$(farol_workspace_root_or_die)"
+    # Start in the current folder when it is inside the workspace.
+    case "$PWD/" in
+        "$root"/*) workdir="$PWD" ;;
+        *) workdir="$root" ;;
+    esac
+    farol_env_exec --workdir "$workdir" --source-workspace --prompt -- bash
+}
+
+env_run() {
+    local name=""
+    while (($#)); do
+        case "$1" in
+            --name) shift; name="${1:-}" ;;
+            --) shift; break ;;
+            *) break ;;
+        esac
+        shift
+    done
+    (($#)) || farol_die "usage: farol env run [--name NAME] -- COMMAND..."
+    local args=(--source-workspace)
+    [[ -z "$name" ]] || args+=(--name "$name")
+    farol_env_exec "${args[@]}" -- "$@"
+}
+
+cmd="${1:-help}"
+case "$cmd" in
+    help|--help|-h) print_help ;;
+    build) shift; env_build "$@" ;;
+    shell) shift; env_shell "$@" ;;
+    run) shift; env_run "$@" ;;
+    *) farol_die "unknown env subcommand: $cmd" ;;
+esac

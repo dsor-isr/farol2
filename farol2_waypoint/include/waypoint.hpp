@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include <cstdio>
 #include <chrono>
@@ -51,7 +52,7 @@ private:
   WPref_t wp_ref_;                    ///< Desired farol2_waypoint
   Vehicle_t veh_state_;               ///< Vehicle state
   double node_frequency_;             ///< node main loop frequency
-  std_msgs::msg::Int8 mission_status_msg_;
+  int published_mission_status_{-1};  ///< What mission_status_pub_ holds latched; -1 for nothing
 
   /* Subscribers */
   rclcpp::Subscription<std_msgs::msg::Int8>::SharedPtr mission_status_sub_;  ///< flag subscriber
@@ -59,11 +60,11 @@ private:
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr turn_radius_flag_sub_; ///< turn radius limiter flag subscriber
 
   /* Publishers */
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_ref_pub_;      ///< sway publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_ref_pub_; ///< yaw rate publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr u_ref_pub_;        ///< surge publisher
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr v_ref_pub_;        ///< sway publisher
-  rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_; ///< mission_status publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_ref_pub_;      ///< sway publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_ref_pub_; ///< yaw rate publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr u_ref_pub_;        ///< surge publisher
+  rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr v_ref_pub_;        ///< sway publisher
+  rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr mission_status_pub_; ///< mission_status publisher (latched)
 
   /* Services */
   rclcpp::Service<farol2_waypoint::srv::SendWpType1>::SharedPtr wp_standard_srv_; ///< standard farol2_waypoint service
@@ -73,8 +74,19 @@ private:
   /* Timer for node's callbacks */
   rclcpp::TimerBase::SharedPtr timer_;
 
+  /**
+   * @brief Publish a mission status, latched for monitors that connect later
+   */
+  void publishMissionStatus(int status);
+
+  /**
+   * @brief (Re)create the latched mission_status publisher, holding nothing
+   */
+  void createMissionStatusPublisher();
+
   // Parameters from Yaml
   double cdist_;
+  bool open_loop_;
 
   // Type 1 (Standard or Loose)
   double ku_;

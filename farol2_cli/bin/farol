@@ -11,6 +11,15 @@ done
 SCRIPT_DIR="$(cd -- "$(dirname -- "$SOURCE")" && pwd)"
 ROOT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 LIBEXEC_DIR="$ROOT_DIR/libexec"
+# shellcheck source=../libexec/farol-common
+source "$LIBEXEC_DIR/farol-common"
+
+# Every farol command, and what it starts, uses one ROS domain: ROS_DOMAIN_ID,
+# or else the one farol picks for this user and machine.
+if [[ -z "${ROS_DOMAIN_ID:-}" ]]; then
+    farol_default_domain
+    export ROS_DOMAIN_ID="$REPLY"
+fi
 
 print_help() {
     cat <<'EOF'
@@ -31,10 +40,22 @@ Commands:
   bag play <bag> ...    Play a bag
   bag topics <bag>      List bag topics
   bridge serial ...     Bridge a real serial port to a PTY
+  up <scenario>         Start Isaac and every vehicle's stack, one tmux window each
+  status                Show which session windows are running
+  attach [window]       Open the session (Ctrl-b d leaves it running)
+  logs [window] [-f]    Show a window's saved output
+  stop|start|restart <window>...
+                        Control one window's process
+  down                  Stop every window and end the session
+  env build             Build the farol2-env container image
+  env shell             Open a shell in the FAROL_ENV environment
+  env run -- <command>  Run a command in the FAROL_ENV environment
   drivers set <profile> Enable only the driver packages for a profile
   drivers enable        Enable all driver packages
   drivers disable       Ignore the whole drivers repository
   kill ros              Stop ROS 2-related processes
+  ws use <name|path>    Switch every terminal to a workspace (in ~/dsor)
+  ws list               List workspaces; * marks the one in use
   ws status             Show workspace status
   ws root               Print workspace root
   ws build              Alias for 'farol build'
@@ -67,6 +88,14 @@ Usage:
   farol kill ros
 EOF
             ;;
+        env)
+            cat <<'EOF'
+Usage:
+  farol env build [docker build args...]
+  farol env shell
+  farol env run [--name NAME] -- COMMAND...
+EOF
+            ;;
         drivers)
             cat <<'EOF'
 Usage:
@@ -88,6 +117,8 @@ EOF
         ws)
             cat <<'EOF'
 Usage:
+  farol ws use <name|path>
+  farol ws list
   farol ws status
   farol ws root
   farol ws build [options]
@@ -174,6 +205,19 @@ case "$cmd" in
             *) unknown_subcommand bridge "$sub" "serial" ;;
         esac
         ;;
+    up|down|status|attach|logs|stop|start|restart)
+        shift
+        run_backend farol-session "$cmd" "$@"
+        ;;
+    env)
+        shift
+        sub="${1:-help}"
+        case "$sub" in
+            help|--help|-h) group_help env ;;
+            build|shell|run) run_backend farol-env "$@" ;;
+            *) unknown_subcommand env "$sub" "build shell run" ;;
+        esac
+        ;;
     drivers)
         shift
         sub="${1:-help}"
@@ -206,11 +250,17 @@ case "$cmd" in
         sub="${1:-help}"
         case "$sub" in
             help|--help|-h) group_help ws ;;
+            # Normally run by the shell function (farol.bash), which also
+            # switches the current shell; run directly, this only chooses.
+            use|list)
+                exec bash -c '_FAROL_STUB=1; source "$1" || exit 1; shift; farol ws "$@"' \
+                    farol-ws "$ROOT_DIR/shell/farol.bash" "$@"
+                ;;
             status) shift; run_backend farol-ws-status "$@" ;;
             root) shift; run_backend farol-ws-root "$@" ;;
             build) shift; run_backend farol-build "$@" ;;
             clean) shift; run_backend farol-clean "$@" ;;
-            *) unknown_subcommand ws "$sub" "status root build clean" ;;
+            *) unknown_subcommand ws "$sub" "use list status root build clean" ;;
         esac
         ;;
     *)

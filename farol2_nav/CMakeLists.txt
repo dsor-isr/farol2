@@ -14,7 +14,9 @@ find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(tf2 REQUIRED)
+find_package(tf2_eigen REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(farol2_interfaces REQUIRED)
 find_package(farol2_allocation REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
@@ -44,9 +46,10 @@ ament_export_dependencies(rosidl_default_runtime)
 add_executable(filter_node
   src/filter_node.cpp
   src/filters/sample_and_hold.cpp
-  src/filters/position_current_ekf.cpp
+  src/filters/current_estimator.cpp
+  src/filters/horizontal_ckf.cpp
   src/filters/yaw_rate_ekf.cpp
-  src/filters/asv_dynamics_model.cpp
+  src/filters/water_velocity_predictor.cpp
 )
 
 
@@ -56,7 +59,9 @@ ament_target_dependencies(filter_node
   sensor_msgs
   geometry_msgs
   tf2
+  tf2_eigen
   tf2_geometry_msgs
+  tf2_ros
   farol2_interfaces
   farol2_allocation
   farol2_utils
@@ -92,14 +97,44 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-install(DIRECTORY launch
+install(DIRECTORY launch config docs
   DESTINATION share/${PROJECT_NAME}
 )
+
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
 
 # --------------------
 # Testing
 # --------------------
 if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_missing_inputs
+    test/test_missing_inputs.cpp
+    src/filters/sample_and_hold.cpp
+    src/filters/current_estimator.cpp
+    src/filters/yaw_rate_ekf.cpp
+    src/filters/water_velocity_predictor.cpp
+  )
+  target_include_directories(test_missing_inputs PRIVATE include)
+  target_compile_features(test_missing_inputs PRIVATE cxx_std_17)
+  ament_target_dependencies(test_missing_inputs
+    rclcpp sensor_msgs geometry_msgs tf2 tf2_eigen tf2_ros
+    farol2_interfaces farol2_utils farol2_allocation
+  )
+  target_link_libraries(test_missing_inputs ${cpp_typesupport_target} ${GEOGRAPHIC_LIB} Eigen3::Eigen)
+  ament_add_gtest(test_horizontal_ckf
+    test/test_horizontal_ckf.cpp
+    src/filters/horizontal_ckf.cpp
+    src/filters/sample_and_hold.cpp
+    src/filters/water_velocity_predictor.cpp
+  )
+  target_include_directories(test_horizontal_ckf PRIVATE include)
+  target_compile_features(test_horizontal_ckf PRIVATE cxx_std_17)
+  ament_target_dependencies(test_horizontal_ckf
+    rclcpp sensor_msgs geometry_msgs tf2 tf2_eigen tf2_ros
+    farol2_interfaces farol2_utils farol2_allocation
+  )
+  target_link_libraries(test_horizontal_ckf ${GEOGRAPHIC_LIB} Eigen3::Eigen)
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_copyright_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)

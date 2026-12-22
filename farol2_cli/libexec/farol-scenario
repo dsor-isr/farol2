@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Read a farol2 scenario and print what `farol up` needs to run it.
+
+The scenario YAML comes on stdin, so the file may live anywhere (the
+container that runs this only sees the workspace). Output, one item per line:
+
+    simulator <isaac or builtin>
+    world <world name>
+    isaac-json <the Isaac scenario JSON, on one line>      (isaac only)
+    builtin-current <speed> <angle>                        (builtin only)
+    builtin-speedup <speedup>                              (builtin only)
+    vehicle <name> <id> <config> <cpf fleet, or -> <north> <east> <down> <yaw>
+
+Usage:
+    farol-scenario [--file LABEL] [--sim SIMULATOR]
+                   [--world NAME ...] [--isaac-world NAME ...]
+                   [--config VEHICLE/PROFILE[:cpf][:sim] ...] < scenario.yaml
+
+--file only names the scenario in error messages. --sim runs the scenario in
+another simulator than its own. Each --world is a built-in simulator world
+(farol2_sim/worlds/NAME.yaml), each --isaac-world an Isaac Sim world
+(dsor.worlds.NAME), and each --config a farol2 configuration
+(farol2_bringup/config/VEHICLE/PROFILE), with :cpf when it has a cpf.yaml and
+:sim when it has a sim.yaml; the scenario is checked against them. Without
+any of one kind, that kind is not checked.
+
+Scenario format (NED metres and degrees, like the rest of farol2):
+
+    world: lisbon.expo                 # Isaac Sim dsor.worlds.<world>; built-in farol2_sim/worlds/<world>.yaml
+    simulator: isaac                   # isaac or builtin; farol up --sim overrides it
+    isaac:                             # optional, Isaac Sim only
+      waves: false                     # omit to keep the world's setting
+    builtin:                           # optional, built-in simulator only
+      current: {speed: 0.2, angle: 90} # m/s, flowing toward degrees clockwise from north
+      speedup: 1                       # simulated seconds per wall second
+    vehicles:
+      - name: myellow                  # farol2 vehicle; Isaac vessel dsor.vessels.<name>
+        id: 0                          # optional, defaults to the position in this list
+        position: [0, 0, 0]            # optional, NED (north, east, down) metres from the world's zero
+        yaw: 90                        # optional, degrees clockwise from north
+        config: default                # optional, farol2_bringup/config/<name>/<config>
+        cpf: medusas                   # optional, cooperative path following fleet
+
+World coordinates (geodetic origin) belong to the world, not the scenario.
+Sections for the other simulator are checked too, so a typo never waits.
+"""
+
+import json
+import math
+import re
+import sys
+
+import yaml
+
+SIMULATORS = ("isaac", "builtin")
+TOP_KEYS = ("world", "simulator", "isaac", "builtin", "vehicles")
+ISAAC_KEYS = ("waves",)
+BUILTIN_KEYS = ("current", "speedup")
+CURRENT_KEYS = ("speed", "angle")
+WORLD = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$")
+ISAAC_WORLD_PREFIX = "dsor.worlds."
+VEHICLE_KEYS = ("name", "id", "position", "yaw", "config", "cpf")
+NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+ISAAC_VESSEL_PREFIX = "dsor.vessels."
+
+
+class ScenarioError(Exception):
+    pass
+
+
+def _check_keys(where, mapping, known):
+    if not isinstance(mapping, dict):
+        raise ScenarioError(f"{where} must be a mapping (key: value lines)")
+    unknown = [key for key in mapping if key not in known]
+    if unknown:
+        raise ScenarioError(f"{where}: unknown key {unknown[0]!r}; known keys: {', '.join(known)}")
+
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _name(where, value):
+    if not isinstance(value, str) or not NAME.match(value):
+        raise ScenarioError(f"{where} must be a name (letters, digits and _), got {value!r}")
+    return value
+
+
+def ned_to_enu(position):
+    """NED (north, east, down) -> ENU (east, north, up)."""
+    north, east, down = position
+    return [east, north, -down]
+
+
+def yaw_ned_to_enu(yaw_deg):
+    """Heading in degrees clockwise from north -> radians counter-clockwise
+    from east, in (-pi, pi]."""
+    yaw = math.radians(90.0 - yaw_deg)
+    yaw = math.atan2(math.sin(yaw), math.cos(yaw))
+    if abs(yaw) < 1e-12:
+        return 0.0
+    if yaw <= -math.pi + 1e-12:
+        return math.pi
+    return yaw
+
+
+def parse(data, configs=None, simulator=None, worlds=None, isaac_worlds=None):
+    """Check a loaded scenario and return what farol up runs.
+
+    configs maps "vehicle/profile" to its set of flags ("cpf", "sim"); worlds
+    and isaac_worlds list the built-in and Isaac Sim worlds. None skips those
+    checks. simulator overrides the scenario's own. Returns a dict with
+    simulator, world, isaac_json (isaac), current and speedup (builtin) and
+    vehicles.
+    """
+    if data is None:
+        raise ScenarioError("the scenario is empty")
+    _check_keys("the scenario", data, TOP_KEYS)
+
+    own = data.get("simulator")
+    if own not in SIMULATORS:
+        raise ScenarioError(f"simulator must be one of: {', '.join(SIMULATORS)} (got {own!r})")
+    if simulator is None:
+        simulator = own
+    elif simulator not in SIMULATORS:
+        raise ScenarioError(f"--sim must be one of: {', '.join(SIMULATORS)} (got {simulator!r})")
+
+    world = data.get("world")
+    if not isinstance(world, str) or not WORLD.match(world):
+        raise ScenarioError("world must name a world, e.g. world: lisbon.expo")
+    if simulator == "builtin" and worlds is not None and world not in worlds:
+        raise ScenarioError(f"the built-in simulator has no world {world!r} (farol2_sim/worlds/{world}.yaml); "
+                            f"worlds: {', '.join(sorted(worlds)) or 'none'}")
+    if simulator == "isaac" and isaac_worlds is not None and world not in isaac_worlds:
+        raise ScenarioError(f"Isaac Sim has no world {world!r} ({ISAAC_WORLD_PREFIX}{world}); "
+                            f"worlds: {', '.join(sorted(isaac_worlds)) or 'none'}")
+
+    isaac = data.get("isaac")
+    if isaac is None:
+        isaac = {}
+    _check_keys("isaac", isaac, ISAAC_KEYS)
+    isaac_json = {"world": ISAAC_WORLD_PREFIX + world}
+    if "waves" in isaac:
+        if not isinstance(isaac["waves"], bool):
+            raise ScenarioError("isaac.waves must be true or false")
+        isaac_json["waves_enabled"] = isaac["waves"]
+
+    builtin = data.get("builtin")
+    if builtin is None:
+        builtin = {}
+    _check_keys("builtin", builtin, BUILTIN_KEYS)
+    current = builtin.get("current", {})
+    _check_keys("builtin.current", current, CURRENT_KEYS)
+    current_speed, current_angle = current.get("speed", 0), current.get("angle", 0)
+    if not _is_number(current_speed) or current_speed < 0 or not math.isfinite(current_speed):
+        raise ScenarioError(f"builtin.current.speed must be a non-negative number of m/s, got {current_speed!r}")
+    if not _is_number(current_angle) or not math.isfinite(current_angle):
+        raise ScenarioError(f"builtin.current.angle must be a number of degrees, got {current_angle!r}")
+    speedup = builtin.get("speedup", 1)
+    if not _is_number(speedup) or not speedup > 0 or not math.isfinite(speedup):
+        raise ScenarioError(f"builtin.speedup must be a positive number, got {speedup!r}")
+
+    vehicles_in = data.get("vehicles")
+    if not isinstance(vehicles_in, list) or not vehicles_in:
+        raise ScenarioError("vehicles must be a list with at least one vehicle")
+
+    vehicles, isaac_vehicles, used = [], [], {}
+    for index, vehicle in enumerate(vehicles_in):
+        where = f"vehicles[{index}]"
+        _check_keys(where, vehicle, VEHICLE_KEYS)
+        if "name" not in vehicle:
+            raise ScenarioError(f"{where} needs a name, e.g. name: myellow")
+        name = _name(f"{where}.name", vehicle["name"])
+
+        vehicle_id = vehicle.get("id", index)
+        if isinstance(vehicle_id, bool) or not isinstance(vehicle_id, int) or vehicle_id < 0:
+            raise ScenarioError(f"{where}.id must be a non-negative integer, got {vehicle_id!r}")
+        namespace = f"{name}{vehicle_id}"
+        if namespace in used:
+            raise ScenarioError(f"{where} is {namespace}, like vehicles[{used[namespace]}]; give it a different id")
+        used[namespace] = index
+
+        position = vehicle.get("position", [0, 0, 0])
+        if not isinstance(position, list) or len(position) != 3 or not all(map(_is_number, position)):
+            raise ScenarioError(f"{where}.position must be [north, east, down] in metres, got {position!r}")
+        yaw = vehicle.get("yaw", 0)
+        if not _is_number(yaw):
+            raise ScenarioError(f"{where}.yaw must be a number of degrees, got {yaw!r}")
+
+        config = _name(f"{where}.config", vehicle.get("config", "default"))
+        cpf = vehicle.get("cpf")
+        if cpf is not None:
+            cpf = _name(f"{where}.cpf", cpf)
+
+        if configs is not None:
+            key = f"{name}/{config}"
+            if key not in configs:
+                available = sorted(c for c in configs if c.startswith(f"{name}/"))
+                hint = f"; {name} has: {', '.join(available)}" if available else \
+                    f"; no farol2 vehicle {name!r} (farol2_bringup/config/{name})"
+                raise ScenarioError(f"{where}: no farol2 configuration {key}{hint}")
+            if cpf is not None and "cpf" not in configs[key]:
+                raise ScenarioError(f"{where}: cpf needs farol2_bringup/config/{key}/cpf.yaml, which does not exist")
+            if simulator == "builtin" and "sim" not in configs.get(f"{name}/default", ()):
+                raise ScenarioError(f"{where}: the built-in simulator needs farol2_bringup/config/{name}/default/sim.yaml, "
+                                    "which does not exist")
+
+        vehicles.append({"name": name, "id": vehicle_id, "config": config, "cpf": cpf,
+                         "position": [float(v) + 0.0 for v in position], "yaw": float(yaw) + 0.0})
+        isaac_vehicles.append({
+            "vessel": ISAAC_VESSEL_PREFIX + name,
+            "id": vehicle_id,
+            "position": [float(v) + 0.0 for v in ned_to_enu(position)],
+            "orientation": [0.0, 0.0, yaw_ned_to_enu(float(yaw))],
+        })
+
+    isaac_json["vehicles"] = isaac_vehicles
+    builtin_run = simulator == "builtin"
+    return {
+        "simulator": simulator,
+        "world": world,
+        "isaac_json": None if builtin_run else isaac_json,
+        "current": [float(current_speed) + 0.0, float(current_angle) + 0.0] if builtin_run else None,
+        "speedup": float(speedup) if builtin_run else None,
+        "vehicles": vehicles,
+    }
+
+
+def main(argv):
+    label, configs, simulator, worlds, isaac_worlds = "scenario", None, None, None, None
+    args = list(argv)
+    while args:
+        option = args.pop(0)
+        if option in ("--file", "--config", "--sim", "--world", "--isaac-world") and not args:
+            print(f"farol-scenario: {option} needs a value", file=sys.stderr)
+            return 2
+        if option == "--file":
+            label = args.pop(0)
+        elif option == "--sim":
+            simulator = args.pop(0)
+        elif option == "--world":
+            worlds = worlds or set()
+            worlds.add(args.pop(0))
+        elif option == "--isaac-world":
+            isaac_worlds = isaac_worlds or set()
+            isaac_worlds.add(args.pop(0))
+        elif option == "--config":
+            configs = configs or {}
+            key, *flags = args.pop(0).split(":")
+            configs[key] = set(flags)
+        else:
+            print(f"farol-scenario: unknown option {option!r}", file=sys.stderr)
+            return 2
+
+    try:
+        try:
+            data = yaml.safe_load(sys.stdin.read())
+        except yaml.YAMLError as error:
+            raise ScenarioError(f"not valid YAML: {error}") from None
+        result = parse(data, configs, simulator, worlds, isaac_worlds)
+    except ScenarioError as error:
+        print(f"farol: {label}: {error}", file=sys.stderr)
+        return 1
+
+    print("simulator", result["simulator"])
+    print("world", result["world"])
+    if result["isaac_json"] is not None:
+        print("isaac-json", json.dumps(result["isaac_json"]))
+    if result["current"] is not None:
+        print("builtin-current", *(repr(v) for v in result["current"]))
+        print("builtin-speedup", repr(result["speedup"]))
+    for vehicle in result["vehicles"]:
+        print("vehicle", vehicle["name"], vehicle["id"], vehicle["config"], vehicle["cpf"] or "-",
+              *(repr(v) for v in vehicle["position"]), repr(vehicle["yaw"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,22 @@
+# Reference template for farol2_bringup/config/<vehicle>/default/planning.yaml.
+# Not loaded automatically. Planning currently ignores profile overrides.
+# Three node blocks: path geometry, legacy mission parser, held vertical targets.
+/**/paths:
+  ros__parameters:
+    # use_sim_time: false  # Normally supplied by bringup.
+    node_frequency: 10.0   # Required finite positive evaluation frequency [Hz].
+    frame_id: Path_frame  # Required output label; does not transform coordinates.
+/**/console_parser:
+  ros__parameters:
+    node_frequency: 5.0    # Required finite positive vertical-reference frequency [Hz].
+    path_folder: ../paths_from_console # Required existing writable archive directory.
+    # vehicle_id: 0  # Required integer, supplied by launch. If set here, match launch ID.
+    console_new: false    # Required legacy origin-handling choice; see docs/missions.md.
+/**/vertical_manager:
+  ros__parameters:
+    # Values match the node's built-in defaults, used when a parameter is left out.
+    node_frequency: 10.0  # Positive wall-clock Hz; publish faster than inner-loop ref_timeout.
+    service_timeout: 2.0  # Positive monotonic seconds: reply and mode confirmation limit.
+    status_timeout: 2.0   # Positive monotonic seconds: inner-loop status freshness.
+    nav_timeout: 2.0      # Positive monotonic seconds: navigation freshness for arrival.
+    target_tolerance: 0.1 # Positive metres: dive arrival error / surface completion depth.

@@ -15,6 +15,7 @@ install(DIRECTORY
 
 install(FILES
   LICENSE
+  README.md
   DESTINATION share/${PROJECT_NAME}
 )
 

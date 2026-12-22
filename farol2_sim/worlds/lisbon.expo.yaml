@@ -1,0 +1,3 @@
+# Parque das Nações (Expo), Lisbon. Mirrors Isaac Sim's dsor.worlds.lisbon.expo:
+# keep the origin equal to that world's farol:geoOrigin.
+origin: [38.765789, -9.092832, 0.0]   # latitude, longitude (degrees) and altitude (m) of the world frame's zero

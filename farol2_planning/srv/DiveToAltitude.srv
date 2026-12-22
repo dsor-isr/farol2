@@ -1,0 +1,6 @@
+# Clearance above the seabed in metres. Must be finite and strictly positive.
+float32 altitude
+---
+# Accepted by the inner loop; does not mean the target has been reached.
+bool success
+string message

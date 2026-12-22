@@ -1,99 +1,198 @@
-################################
-#  Example configuration file  #
-################################
+# Reference template for farol2_bringup/config/<vehicle>/default/nav.yaml.
+# This file is not loaded automatically. Navigation currently loads only the
+# vehicle default file; config_to_use profile overrides are not applied.
+# The example enables the standard predictor + horizontal filter chain.
+# Plugin scalars below use code defaults. Physical defaults illustrate one
+# hull/propulsion model: replace masses, damping, curves, RPM limits and rudder
+# coefficients with vehicle-specific values. Disabled-stage settings are retained
+# here as a reference and are only read when that stage is selected in filters.
+/**/navigation_filter:
+  ros__parameters:
+    # Bringup supplies these. Leave commented to preserve its frame/clock choices.
+    # frame_prefix: ""     # Code default; bringup sets <vehicle>/ (include slash).
+    # use_sim_time: false  # Use /clock for pipeline timing when true.
+    node_frequency: 10.0   # Hz; use finite positive values. Timer minimum is 0.1 Hz.
+    publish_all_steps: true # Intermediate state output (last stage uses final topic).
+    # Code default: [gnss, imu]. Only these exact selectors create subscriptions.
+    measurements: [gnss, imu, utm_ned, velocity_over_ground, velocity_through_water, depth, altimeter, thruster_rpm, control_surface_angle]
+    # Code default: no optional filters. sample_and_hold is always implicit first.
+    # Supported optional keys: water_velocity_predictor, horizontal_ckf,
+    # current_estimator, yaw_rate_ekf. Use each at most once; order affects output.
+    filters: [water_velocity_predictor, horizontal_ckf]
+    plugins:
+      sample_and_hold:
+        # Default is the full measurements list. Explicit GNSS/IMU startup avoids
+        # waiting for mutually exclusive DVL modes or optional actuator feedback.
+        # List only subscribed sources that can be accepted; [] allows immediate
+        # output with unavailable state fields as NaN. No general sensor timeout.
+        initializer_measurements: [gnss, imu]
 
-# "/**" is needed for nodes to find their params despite the "/vehicle0/<meta_package>/"<node_name>. the /**/ essentially leaves only the "node_name" as a key.
-/**:
-  filter_node:
-    ros__parameters:
-      node_frequency: 10.0
-      publish_all_steps: true
-      
-      measurements:
-        - "gnss"
-        - "imu"
-        - "depth"
-        - "velocity_over_ground"
-        - "velocity_through_water"
-        - "utm_ned"
-        - "altimeter"
-        - "thruster_rpm"
-        - "rudder_angle"
-      
-      
-      filters: 
-        - "asv_dynamics_model"
-        - "position_current_ekf"
-        - "yaw_rate_ekf"
-      
-      plugins:
-        position_current_ekf:
-          override_position_state: false
-          process_noise_pos: 0.1
-          process_noise_current: 0.01
-          measurement_noise_pos: 10000.0
-          init_cov_pos: 25.0
-          init_cov_current: 1.0
-          init_current_x: 0.0
-          init_current_y: 0.0
-          rpm_min: -2200.0
-          rpm_max: 2200.0
-          rpm_rate_limit: 200.0
-          rho: 1025.0
-          prop_pitch: 0.381
-          prop_diameter: 0.4318
-          k_t_bp: 0.061461915
-          m_u: 3100.0
-          x_u: 0.0
-          x_uu: -96.2270
+      # Process noises/timeout/current speed must be >= 0; measurement/model
+      # variances and initial covariances must be > 0. All numbers finite.
+      # Noise/initial values are startup-only; overwrite switches apply live.
+      horizontal_ckf:
+        # Position variance growth [m^2/s].
+        process_noise_pos: 0.1
+        # Ground-velocity variance growth [(m/s)^2/s].
+        process_noise_velocity: 0.2
+        # Current-velocity variance growth [(m/s)^2/s].
+        process_noise_current: 0.01
+        # Position observation variance [m^2].
+        measurement_noise_pos: 1.0
+        # Ground-velocity observation variance [(m/s)^2].
+        measurement_noise_velocity_over_ground: 0.01
+        # Water-velocity observation variance [(m/s)^2].
+        measurement_noise_velocity_through_water: 0.01
+        # Fallback model variance [(m/s)^2], added each prediction without dt scaling.
+        model_velocity_variance: 1.0
+        # Initial position variance [m^2].
+        init_cov_pos: 25.0
+        # Initial ground-velocity variance [(m/s)^2].
+        init_cov_velocity: 1.0
+        # Initial current-velocity variance [(m/s)^2].
+        init_cov_current: 1.0
+        # Maximum measured-water age [ROS seconds], >= 0; then model fallback.
+        water_velocity_timeout: 1.0
+        # Initial horizontal current [m/s], nonnegative.
+        init_current_speed: 0.0
+        # Flow direction [degrees clockwise from north].
+        init_current_direction: 0.0
+        # Hemisphere for UTM-only input without latitude: true = north.
+        utm_northp: true
+        # Write filtered UTM/geographic position. Applies live.
+        overwrite_position: true
+        # Write filtered body ground velocity and course. Applies live.
+        overwrite_velocity_over_ground: true
+        # Write horizontal NED current. Applies live.
+        overwrite_current: true
 
-        yaw_rate_ekf:
-          process_noise_yaw_rate: 0.02
-          process_noise_bias: 0.01
-          process_noise_gain: 0.01
-          process_noise_yaw: 0.001
-          # measurement_noise_yaw_rate: 0.1
-          measurement_noise_yaw_rate: 0.1
-          measurement_noise_yaw: 0.1
-          measurement_window_samples: 40
-          yaw_measurement_window_samples: 40
-          init_cov_yaw_rate: 1.0
-          init_cov_bias: 1.0
-          init_cov_gain: 1.0
-          init_cov_yaw: 1.0
-          inertia: 88.478840
-          damping: 14.334052
-          # damping: 28.0
-          damping_quadratic: 260.675031
-          torque_gain: 1.0
-          K_L: 1.398093 
-          K_D0: 0.000575
-          K_D1: 0.520834
-          rudder_arm: 4.0
+      # Vehicle-specific planar model. Translational damping coefficients enter
+      # with their own sign; yaw damping is subtracted. Uses measured actuator
+      # feedback retained by sample-and-hold; no feedback-age timeout.
+      water_velocity_predictor:
+        # Minimum shaft RPM. Choose vehicle limits; require min < max.
+        rpm_min: -2000.0
+        # Maximum shaft RPM. Choose vehicle limits.
+        rpm_max: 2000.0
+        # Propeller-model RPM/s; <= 0 holds initialized RPM. Unused in thrusters mode.
+        rpm_rate_limit: 200.0
+        # Water density [kg/m^3], propeller mode.
+        rho: 1025.0
+        # Propeller pitch [m/revolution], propeller mode.
+        prop_pitch: 0.381
+        # Propeller diameter [m], propeller mode.
+        prop_diameter: 0.4318
+        # Dimensionless bollard-pull thrust coefficient, propeller mode.
+        k_t_bp: 0.061461915
+        # Effective surge mass [kg], must be > 0.
+        m_u: 3100.0
+        # Effective mass difference/coupling [kg]; predictor uses m_v=m_u-m_uv > 0.
+        m_uv: -2.967651
+        # Linear surge coefficient [N/(m/s)], normally negative for damping.
+        x_u: 0.0
+        # Quadratic surge coefficient [N/(m/s)^2], normally negative.
+        x_uu: -96.227
+        # Linear sway coefficient [N/(m/s)], normally negative for damping.
+        Y_v: -500.0
+        # Quadratic sway coefficient [N/(m/s)^2], normally negative.
+        Y_vv: -1500.0
+        # Effective yaw inertia [kg*m^2]; abs(value) >= 1e-9, normally positive.
+        m_r: 88.47884
+        # Linear yaw damping [N*m/(rad/s)], subtracted; normally positive.
+        damping: 14.334052
+        # Quadratic yaw damping [N*m/(rad/s)^2], subtracted; normally positive.
+        damping_quadratic: 260.675031
+        # Distance behind body origin [m], positive aft in the rudder-flow model.
+        rudder_arm: 4.0
+        # Absolute rudder-angle clamp [degrees], propeller mode.
+        control_surface_angle_limit_deg: 36.0
+        # Empirical lift coefficient in L=K_L*alpha*flow_speed^2 (alpha in radians).
+        K_L: 1.398093
+        # Empirical drag offset in D=(K_D0+K_D1*alpha^2)*flow_speed^2.
+        K_D0: 0.000575
+        # Empirical drag angle coefficient (alpha in radians); density/area are included.
+        K_D1: 0.520834
+        # Constant model yaw torque [N*m].
+        torque_bias: 0.0
+        # Initial model surge velocity [m/s].
+        init_u: 0.0
+        # Initial model sway velocity [m/s].
+        init_v: 0.0
+        # Initial model yaw rate [rad/s], not degrees/s.
+        init_r: 0.0
+        # propeller_rudder (default, first RPM/angle) or thrusters (all RPMs and TF).
+        propulsion_model: "propeller_rudder"
+        # Conditional thrusters-mode parameters (not declared in propeller mode).
+        # Required unique nonempty frames in measured-RPM order. Example names
+        # and signed curves below come from mblack; replace for the vehicle.
+        # thruster_frames: [thruster_portside_link, thruster_starboard_link]
+        # Finite triples [a,b,c] for force=a*RPM^2+b*abs(RPM)+c [N].
+        # Zero RPM always produces zero force. No defaults; required in this mode.
+        # thrust_curve_forward: [1.77778e-06, 0.0, 0.0]
+        # thrust_curve_reverse: [-1.77778e-06, 0.0, 0.0]
 
-        asv_dynamics_model:
-          rpm_min: -2200.0
-          rpm_max: 2200.0
-          rpm_rate_limit: 200.0
-          rho: 1025.0
-          prop_pitch: 0.381
-          prop_diameter: 0.4318
-          k_t_bp: 0.061461915
-          m_u: 3100.0
-          m_uv: -2.967651
-          x_u: 0.0
-          x_uu: -96.2270
-          Y_v: -500.0
-          Y_vv: -1500.0
-          m_r: 88.478840
-          damping: 14.334052
-          damping_quadratic: 260.675031
-          rudder_arm: 4.0
-          rudder_angle_limit_deg: 36.0
-          K_L: 1.398093
-          K_D0: 0.000575
-          K_D1: 0.520834
-          torque_bias: 0.0
-          init_u: 0.0
-          init_v: 0.0
-          init_r: 0.0
+      # Optional alternative current estimator. No internal RPM model or position
+      # overwrite. Use finite positive noise/covariances. Tune the three noises
+      # with current_estimator/tune; the service does not save ROS parameters/YAML.
+      current_estimator:
+        # Position variance growth [m^2/s].
+        process_noise_pos: 0.1
+        # Current-velocity variance growth [(m/s)^2/s].
+        process_noise_current: 0.01
+        # Position observation variance [m^2].
+        measurement_noise_pos: 1.0
+        # Initial position variance [m^2].
+        init_cov_pos: 25.0
+        # Initial current-velocity variance [(m/s)^2].
+        init_cov_current: 1.0
+        # Initial horizontal current [m/s], nonnegative.
+        init_current_speed: 0.0
+        # Flow direction [degrees clockwise from north].
+        init_current_direction: 0.0
+
+      # Optional rudder/IMU yaw-rate filter. Raw IMU must align with body axes.
+      # Internal noise units use radians. Use finite positive noise/covariances.
+      # Six noises can be changed through yaw_rate_ekf/tune without saving YAML.
+      yaw_rate_ekf:
+        # Yaw-rate variance growth [(rad/s)^2/s].
+        process_noise_yaw_rate: 0.02
+        # Torque-bias variance growth [(N*m)^2/s].
+        process_noise_bias: 10.0
+        # Dimensionless gain variance growth [1/s].
+        process_noise_gain: 0.001
+        # Yaw-angle variance growth [rad^2/s].
+        process_noise_yaw: 0.001
+        # IMU yaw-rate variance [(rad/s)^2].
+        measurement_noise_yaw_rate: 0.1
+        # IMU yaw-angle variance [rad^2].
+        measurement_noise_yaw: 0.1
+        # Initial yaw-rate variance [(rad/s)^2].
+        init_cov_yaw_rate: 1.0
+        # Initial torque-bias variance [(N*m)^2].
+        init_cov_bias: 1.0
+        # Initial dimensionless torque-gain variance.
+        init_cov_gain: 1.0
+        # Initial yaw-angle variance [rad^2].
+        init_cov_yaw: 1.0
+        # Effective yaw inertia [kg*m^2]; abs(value) >= 1e-9, normally positive.
+        inertia: 88.47884
+        # Effective mass difference/coupling [kg]; predictor uses m_v=m_u-m_uv > 0.
+        m_uv: -2.967651
+        # Linear yaw damping [N*m/(rad/s)], subtracted; normally positive.
+        damping: 14.334052
+        # Quadratic yaw damping [N*m/(rad/s)^2], subtracted; normally positive.
+        damping_quadratic: 260.675031
+        # Declared but currently unused; estimated gain initializes at 1.
+        torque_gain: 1.0
+        # Distance behind body origin [m], positive aft in the rudder-flow model.
+        rudder_arm: 4.0
+        # Empirical lift coefficient in L=K_L*alpha*flow_speed^2 (alpha in radians).
+        K_L: 1.398093
+        # Empirical drag offset in D=(K_D0+K_D1*alpha^2)*flow_speed^2.
+        K_D0: 0.000575
+        # Empirical drag angle coefficient (alpha in radians); density/area are included.
+        K_D1: 0.520834
+        # IMU rate moving-average length [samples], integer >= 1.
+        measurement_window_samples: 50
+        # Yaw moving-average length; must match measurement_window_samples.
+        yaw_measurement_window_samples: 50

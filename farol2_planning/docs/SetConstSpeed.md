@@ -1,11 +1,9 @@
-[dsor\_paths](README.md)/SetConstSpeed Service
-==============================================
+# SetConstVdRabbit / SetConstVdVehicle
 
-Service inside `paths` that sets a constant speed.
+Vehicle-relative endpoint: `SetConstVdRabbit / SetConstVdVehicle`. Type:
+[`farol2_planning/srv/SetConstSpeed`](../srv/SetConstSpeed.srv).
 
-```
-float64 speed
-float64 default_speed
----
-bool success
-```
+Append speed and default_speed for the next unassigned geometric section. Rabbit values use gamma/s; vehicle values use m/s. Geometry must exist first; speed count cannot exceed section count.
+
+The reply contains `success`. See [path behavior](paths.md) for composition,
+speed coverage and evaluation modes.

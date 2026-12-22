@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The farol command, installed as ~/.local/bin/farol by farol2_cli/install.sh.
+# It runs the farol of the workspace chosen with 'farol ws use' or, with none
+# chosen, of the checkout install.sh was run from. Interactive bash shells
+# use the farol function from farol.bash instead, which works the same way.
+_FAROL_STUB=1
+# shellcheck source=farol.bash
+source "$HOME/.local/share/farol/farol.bash" || exit 1
+farol "$@"

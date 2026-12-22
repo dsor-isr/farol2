@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include "PathFollowing.h"
 
@@ -30,8 +31,8 @@ class Ravi : public PathFollowing {
      * @param mode_client The ROS service client to change the mode of operation of the path (to the closest point)
      */
     Ravi(std::vector<double> gains,
-         rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub,
-         rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub,
+         rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+         rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
          rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr gamma_pub,
          rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client);
 
@@ -101,8 +102,8 @@ class Ravi : public PathFollowing {
     /**
      * @brief ROS publishers
      */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub_;
     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr gamma_pub_;
 
     /**

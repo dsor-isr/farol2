@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 #include "PathFollowing.h"
 
@@ -48,8 +49,8 @@ class ILOS : public PathFollowing {
      */
     ILOS(double delta,
          double ki,
-         rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub,
-         rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub,
+         rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+         rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub,
          rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr gamma_pub,
          rclcpp::Client<farol2_planning::srv::SetMode>::SharedPtr mode_client);
 
@@ -102,8 +103,8 @@ class ILOS : public PathFollowing {
     double desired_yaw_{0.0};
 
     /* ROS publishers */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_pub_;
     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr gamma_pub_;
 
     /* ROS service client to enable closest-point path mode */

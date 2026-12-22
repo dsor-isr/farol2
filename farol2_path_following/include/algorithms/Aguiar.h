@@ -1,3 +1,4 @@
+#include <geometry_msgs/msg/vector3.hpp>
 #pragma once
 
 #include "PathFollowing.h"
@@ -38,8 +39,8 @@ class Aguiar : public PathFollowing {
      * @param rabbit_pub The ROS rabbit publisher
      */
     Aguiar(double delta, double kk[2], double kz, double k_pos, double k_currents, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub, 
-           rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub, 
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub,
+           rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub,
            rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub);
 
     /**
@@ -132,8 +133,8 @@ class Aguiar : public PathFollowing {
     /**
      * @brief ROS publishers to publish the data 
      */
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr surge_pub_;
-    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_rate_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr surge_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Vector3>::SharedPtr yaw_rate_pub_;
     rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr rabbit_pub_;
 };
 

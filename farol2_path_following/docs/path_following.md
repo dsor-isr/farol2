@@ -1,123 +1,74 @@
-# path\_following Node
+# Path-following ROS interfaces
 
-## In a nutshell
-This node manages the PF properties discussed in the [implementation](implementation.md) section. You can find further explanation of the Path Following algorithms in this [paper](https://arxiv.org/abs/2204.07319).
+See the [README](../README.md) for behavior and configuration.
+Names below are relative to `/<vehicle>/`.
 
-## Diagram
-![path\_following Diagram](img/path_following_diagram.png)
+## Topics and units
 
-## Subscribers
-| Subscribers | msg type | Purpose |
-| --- | --- | --- |
-| /#vehicle#/nav/filter/state | [farol\_msgs/NavigationState](...) | Filtered state of the vehicle |
-| /#vehicle#/path_data | [paths/PathData](...) | Path information sent from the path managing node |
-| /#vehicle#//path_following/vc | [std\_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Velocity correction sent from the CPF node (if deployed) |
-| /#vehicle#/mission_status | [std\_msgs/Int8](http://docs.ros.org/en/api/std_msgs/html/msg/Int8.html) | Flag that determines the state of the vehicle (idle, following waypoint, path, etc.) |
+Inputs are `nav/filter/state` (`farol2_interfaces/msg/NavigationState`),
+`path_following/path_data` (`farol2_planning/msg/PathData`), `path_following/vc`
+(`std_msgs/msg/Float32`), `inner_loop/status`
+(`farol2_inner_loop/msg/InnerLoopStatus`), and `mission_status`
+(`std_msgs/msg/Int8`). Inner-loop status uses reliable, transient-local depth 1;
+other data topics use reliable depth 1.
 
+Navigation northing/easting and path coordinates must share a reference. Ground
+velocity is read in body axes; attitude/body rates are converted from degrees to
+radians internally. The node copies altimeter into its internal third position
+component; this does not make the controllers full 3D guidance.
 
-## Publishers
-| Publishers | msg type | Purpose |
-| --- | --- | --- |
-| /#vehicle#/gamma | [std\_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Vehicle progression relative to the path parameter |
-| /#vehicle#/path_following/debug | [farol\_msgs/mPFDebug](...) | Topic used for debugging purposes only |
-| /#vehicle#/current/x | [std\_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Observe x current component |
-| /#vehicle#/current/y | [std\_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | Observe y current component |
-| /#vehicle#/ref/`<controller>` | [std\_msgs/Float32](http://docs.ros.org/en/api/std_msgs/html/msg/Float32.html) | References to be given to the inner loops |
-| /#vehicle#/mission_status | [std\_msgs/Int8](http://docs.ros.org/en/api/std_msgs/html/msg/Int8.html) | Flag that determines the state of the vehicle (idle, following waypoint, path, etc.) |
+Controller references use `geometry_msgs/msg/Vector3` on
+`inner_loop/ref/velocity`, `inner_loop/ref/attitude` or
+`inner_loop/ref/angular_velocity`. Surge/sway are m/s; angular interfaces expect
+degrees/degrees/s. Unused components are NaN. See
+[controller limitations](controllers.md) for the legacy angular conversion errors.
+
+`path_following/gamma` is `std_msgs/msg/Float32`. It is published by all controllers
+except Fossen/Samson. `path_following/debug` is
+[`farol2_path_following/msg/PFDebug`](../msg/PFDebug.msg): cross/along errors in
+metres, `yaw` and `psi` in radians, and `gamma` in path units. Its header is
+currently left unset. `debug_values` is controller-specific: ILOS publishes
+`[integral, ki*integral, integral_derivative]`; Ravi publishes
+`[guidance_argument, integral, corridor, current_feedforward, kp, ki]`.
+Marcelo additionally publishes north/east current estimates (m/s) as Float32 on
+`current/x` and `current/y`.
+
+`mission_status` is also published, latched: Start sends 6; Stop sends 0 if active. Any
+received value other than 6 stops an active controller. There are no navigation
+or path-data age checks after first receipt while running. CPF correction is
+cleared on nonfinite input, receipt-time expiry or a backward ROS-clock jump.
 
 ## Services
-| Services | msg type | Purpose |
+
+| Name under `path_following/` | Type | Behavior |
 | --- | --- | --- |
-| /#vehicle#/path_following/PFStart | [path\_following/StartPF](StartPF.md) | Run the previously established path following |
-| /#vehicle#/path_following/PFStop | [path\_following/StopPF](StopPF.md) | Stop the current PF mission |
-| /#vehicle#/path_following/PFUpdateGains | [path\_following/UpdateGainsPF](UpdateGainsPF.md) | Update PF gains in real time |
-| /#vehicle#/path_following/ResetVT | [path\_following/ResetVT](ResetVT.md) | Reset virtual target of current mission |
-| /#vehicle#/path_following/PFSetRelativeHeading | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Relative Heading |
-| /#vehicle#/path_following/PFSetMarcelo | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Marcelo |
-| /#vehicle#/path_following/PFSetAguiar | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Aguiar |
-| /#vehicle#/path_following/PFSetBreivik | [path\_following/SetPF](SetPF.md) |Set the desired PF algorithm to Breivik |
-| /#vehicle#/path_following/PFSetFossen | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Fossen |
-| /#vehicle#/path_following/PFSetRomulo | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Romulo |
-| /#vehicle#/path_following/PFSetLapierre | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Lapierre |
-| /#vehicle#/path_following/PFSetPramod | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Pramod |
-| /#vehicle#/path_following/PFSetRavi | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Ravi |
-| /#vehicle#/path_following/PFSetSamson | [path\_following/SetPF](SetPF.md) | Set the desired PF algorithm to Samson |
-| /#vehicle#/path_following/ResetPath | [paths/ResetPath](...) | Resets the current path |
-| /#vehicle#/path_following/SetMode | [paths/SetMode](...) | Set if mode of operation calculates closest point to the path or if it receives an external gamma for path progression |
-| /#vehicle#/send\_wp\_standard | [waypoint/SendWpType1](...) | Send a waypoint, especially used at end of the PF algorithm |
+| [Start](StartPF.md) | `std_srvs/srv/Trigger` | Negotiate inner-loop mode, start timer and seed path progress. |
+| [Stop](StopPF.md) | `std_srvs/srv/Trigger` | Request idle and path reset. |
+| [UpdateGains](UpdateGainsPF.md) | `farol2_path_following/srv/UpdateGainsPF` | Update the current controller's ordered gains. |
+| [ResetVT](ResetVT.md) | `farol2_path_following/srv/ResetVT` | Set virtual gamma when supported. |
+| [SetBreivik, SetFossen, SetPramod, SetRavi, SetIlos, SetLapierre, SetSamson, SetAguiar, SetMarcelo, SetRomulo, SetRelativeHeading](SetPF.md) | `std_srvs/srv/Trigger` | Select a new controller while stopped. |
 
-## Parameters
+Start failures are explained in logs; its Trigger `message` is normally empty.
+Selection/gain/reset responses report `success`; acceptance does not prove that
+all numeric values or controller/vehicle combinations are valid.
 
-### Lapierre Algorithm
-| Parameters | type | Default |
+## Service clients
+
+| Vehicle-relative endpoint | Type | Use |
 | --- | --- | --- |
-| k1 | float | 1.0 |
-| k2 | float | 0.3 |
-| k3 | float | 0.3 |
-| theta | float | 0.8 |
-| k\_delta | float | 1.0 |
+| `inner_loop/set_modes` | `farol2_inner_loop/srv/SetModes` | Start's horizontal-mode request. |
+| `SetMode` | `farol2_planning/srv/SetMode` | Closest-point controllers request `closest_point_mode=true` asynchronously. |
+| `ResetPath` | `farol2_planning/srv/ResetPath` | Clear planning path on stop. |
+| `waypoint/send_wp_standard` | `farol2_waypoint/srv/SendWpType1` | Completion sends x=y=−3, requesting hold at a projected stopping point. |
+| `nav/filter/reset_dead_reckoning` | `std_srvs/srv/Trigger` | Legacy completion hook; current navigation exposes no such server. |
 
-### Marcelo Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| delta | float | -1.0 |
-| kx | float | 0.5 |
-| ky | float | 0.5 |
-| kz | float | 0.5 |
-| k\_pos | float | 2.0 |
-| k\_currents | float | 0.2 |
-| rd | array | [0.0, 0.0, 1.0] |
-| d | array | [0.0, 0.0, 0.0] |
+Completion requests are asynchronous. Reaching gamma_max does not itself cancel
+the path-following timer; the mission-status transition from the receiving system
+stops it. Requests can repeat while the controller still reports completion.
 
-### Aguiar Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| delta | float | -1.0 |
-| kx | float | 0.5 |
-| ky | float | 0.5 |
-| kz | float | 0.5 |
-| k\_pos | float | 0.5 |
-| k\_currents | float | 0.5 |
+## Original interface diagram
 
-### Romulo Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| ke | array | [0.05, 0.0, 0.0, 0.05] |
-| kz | float | 0.2 |
+![Original path-following interfaces](img/path_following_diagram.png)
 
-### Pramod Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| kp | float | 0.02 |
-| ki | float | 0.0005 |
-
-### Ravi Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| e_turn | float | 45.0 |
-| xi | float | 1.0 |
-| epsilon_current | float | 0.2 |
-| w0_min | float | 0.01 |
-
-### Samson Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| k1 | float | 1.0 |
-| k2 | float | 0.3 |
-| k3 | float | 0.3 |
-| theta | float | 0.8 |
-| k\_delta | float | 1.0 |
-
-### Relative Heading Algorithm
-| Parameters | type | Default |
-| --- | --- | --- |
-| kx | float | 0.5 |
-| ky | float | 0.1 |
-| kz | float | 0.2 |
-| yaw\_offset | float | 0.785 |
-| p\_sat | array | [1.0, 1.0] |
-
-### General Parameters
-| Parameters | type | Default | Purpose |
-| --- | --- | --- | --- |
-| node\_frequency | float | 10.0 | Working frequency of the node |
+This retained diagram uses earlier topic names and a broader reference legend.
+Use the tables above for current endpoints and supported horizontal outputs.

@@ -4,6 +4,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.substitutions import FindPackageShare
+from launch.conditions import IfCondition
 
 def generate_launch_description():
     # Arguments for vehicle identity and config
@@ -21,18 +22,27 @@ def generate_launch_description():
     use_sim_time_arg = DeclareLaunchArgument(
         'use_sim_time', default_value='false', description='Use simulation time for Farol stack.'
     )
+    cpf_arg = DeclareLaunchArgument('cpf', default_value='true',
+        description='Launch the cooperative path-following node (initially stopped).')
+    cpf_fleet_arg = DeclareLaunchArgument('cpf_fleet', default_value='medusas',
+        description='Fleet sharing CPF gamma over DDS.')
 
-    
-    # --- EDIT BELOW: This is your new stack definition ---
-    # Add/remove IncludeLaunchDescription or Node actions as needed
-    # Example: Navigation
+    #########################
+    ## PROCESS LAUNCHES    ##
+    #########################
 
-    # Example: add custom arguments per subsystem as needed
-    # Just add more key-value pairs to the launch_arguments dict
-
-    ########################################################################################
-    ## NEW PROCESS LAUNCHES GO HERE (copy-paste from old process.yaml and edit as needed) ##
-    ########################################################################################
+    tf_static = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource([
+            PathJoinSubstitution([
+                FindPackageShare('farol2_description'), 'launch', 'tf_static.launch.py'
+            ])
+        ]),
+        launch_arguments={
+            'vehicle_name': LaunchConfiguration('vehicle_name'),
+            'vehicle_id': LaunchConfiguration('vehicle_id'),
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+        }.items()
+    )
 
     nav = IncludeLaunchDescription(
         PythonLaunchDescriptionSource([
@@ -45,21 +55,8 @@ def generate_launch_description():
             'vehicle_id': LaunchConfiguration('vehicle_id'),
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'config_to_use': LaunchConfiguration('config_to_use'),
-            'sample_and_hold': 'true',
+            'sample_and_hold': 'false',
             'filter_node': 'true',
-        }.items()
-    )
-
-    tf_static = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([
-            PathJoinSubstitution([
-                FindPackageShare('farol2_description'), 'launch', 'tf_static.launch.py'
-            ])
-        ]),
-        launch_arguments={
-            'vehicle_name': LaunchConfiguration('vehicle_name'),
-            'vehicle_id': LaunchConfiguration('vehicle_id'),
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
         }.items()
     )
 
@@ -88,7 +85,6 @@ def generate_launch_description():
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'config_to_use': LaunchConfiguration('config_to_use'),
             'pid': 'true',
-            'open_loop': 'false',
         }.items()
     )
 
@@ -135,32 +131,17 @@ def generate_launch_description():
         }.items()
     )
 
-    cpf_controller = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([
-            PathJoinSubstitution([
-                FindPackageShare('farol2_cpf_controller'), 'launch', 'farol2_cpf_controller.launch.py'
-            ])
-        ]),
+    cpf = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare('farol2_cpf'), 'launch', 'farol2_cpf.launch.py'])),
+        condition=IfCondition(LaunchConfiguration('cpf')),
         launch_arguments={
             'vehicle_name': LaunchConfiguration('vehicle_name'),
             'vehicle_id': LaunchConfiguration('vehicle_id'),
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
             'config_to_use': LaunchConfiguration('config_to_use'),
-        }.items()
-    )
-
-    console = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([
-            PathJoinSubstitution([
-                FindPackageShare('farol2_console'), 'launch', 'farol2_console.launch.py'
-            ])
-        ]),
-        launch_arguments={
-            'vehicle_name': LaunchConfiguration('vehicle_name'),
-            'vehicle_id': LaunchConfiguration('vehicle_id'),
             'use_sim_time': LaunchConfiguration('use_sim_time'),
-            'config_to_use': LaunchConfiguration('config_to_use'),
-        }.items()
+            'fleet_name': LaunchConfiguration('cpf_fleet'),
+        }.items(),
     )
 
     distributed_planning = IncludeLaunchDescription(
@@ -184,15 +165,16 @@ def generate_launch_description():
         vehicle_id_arg,
         config_to_use_arg,
         use_sim_time_arg,
+        cpf_arg,
+        cpf_fleet_arg,
         # launches (one per package)
-        nav,
         tf_static,
+        nav,
         allocation,
         inner_loop,
         waypoint,
         path_following,
         planning,
-        cpf_controller,
-        console,
-        distributed_planning,
+        cpf,
+        distributed_planner,
     ])

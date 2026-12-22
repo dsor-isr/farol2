@@ -20,15 +20,30 @@ for arg in "$@"; do
     esac
 done
 
+# Copies a file in place of whatever is there. Removing it first matters: a
+# copy onto an earlier install's symlink would overwrite the checkout file
+# the link points to.
+install_file() {
+    rm -f -- "$2"
+    cp -- "$1" "$2"
+    chmod "$3" "$2"
+}
+
 mkdir -p "$BIN_DIR" "$BASH_COMPLETION_DIR" "$BASH_INTEGRATION_DIR"
-ln -sfn "$SCRIPT_DIR/bin/farol" "$BIN_DIR/farol"
+# The farol command and the shell integration are copies, not links: they
+# serve every workspace ('farol ws use'), so they must not depend on one
+# checkout. default-cli is the farol used when the chosen workspace has none.
+install_file "$SCRIPT_DIR/shell/farol-launcher" "$BIN_DIR/farol" 755
+install_file "$SCRIPT_DIR/shell/farol.bash" "$BASH_INTEGRATION_DIR/farol.bash" 644
+printf '%s\n' "$SCRIPT_DIR/bin/farol" >"$BASH_INTEGRATION_DIR/default-cli"
 ln -sfn "$SCRIPT_DIR/completion/farol.bash" "$BASH_COMPLETION_DIR/farol"
-ln -sfn "$SCRIPT_DIR/shell/farol.bash" "$BASH_INTEGRATION_DIR/farol.bash"
 
 echo "Installed:"
-echo "  $BIN_DIR/farol -> $SCRIPT_DIR/bin/farol"
+echo "  $BIN_DIR/farol (runs the chosen workspace's farol)"
+echo "  $BASH_INTEGRATION_DIR/farol.bash (shell integration)"
+echo "  $BASH_INTEGRATION_DIR/default-cli: $SCRIPT_DIR/bin/farol"
 echo "  $BASH_COMPLETION_DIR/farol -> $SCRIPT_DIR/completion/farol.bash"
-echo "  $BASH_INTEGRATION_DIR/farol.bash -> $SCRIPT_DIR/shell/farol.bash"
+echo "Choose the workspace every terminal uses with: farol ws use NAME"
 echo
 
 if [[ "$MODIFY_RC" == true ]]; then
@@ -45,6 +60,6 @@ if [[ "$MODIFY_RC" == true ]]; then
 else
     echo "Skipped ~/.bashrc changes."
     echo "Make sure ~/.local/bin is in PATH."
-    echo "For 'farol cd ...' and 'farol source', add this to ~/.bashrc:"
+    echo "For 'farol ws use', 'farol cd ...' and 'farol source', add this to ~/.bashrc:"
     echo "  source $BASH_INTEGRATION_DIR/farol.bash"
 fi

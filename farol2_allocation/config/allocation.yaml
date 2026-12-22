@@ -1,0 +1,61 @@
+# Reference template, not loaded automatically by the vehicle stack.
+# Create a vehicle allocation.yaml under farol2_bringup/config/<vehicle>/<profile>/.
+# Values below illustrate MagicElectric's two-thruster/rudder layout; match frames,
+# calibrations, physical constants, and limits to the intended vehicle.
+/**:
+  actuator_allocation:
+    ros__parameters:
+      # Allocation rate [Hz], positive. Wrench/status timeout is two periods.
+      node_frequency: 10.0
+
+      # Normally supplied by bringup. Leave these commented in vehicle YAMLs
+      # unless an explicit override is intended: YAML overrides launch values.
+      # frame_prefix: ""     # Default empty; bringup supplies <vehicle_name><id>/.
+      # use_sim_time: false  # Use /clock when true; bringup selects the clock.
+
+      allocation:
+        # thrust: all wrench axes via fixed thrusters.
+        # thrust_rudder: surge via thrusters, yaw via one rudder; other axes ignored.
+        type: "thrust_rudder"
+        thrusters:
+          # TF geometry is relative to this body frame; each local +X is thrust.
+          base_frame: "base_link"
+          # Nonempty list; this order must match RPM consumers and open-loop RPM.
+          frames: ["thruster_left_link", "thruster_right_link"]
+
+        # This block and model below are required only for thrust_rudder.
+        rudder:
+          method: "fixed_gain"  # Default; or flow_model. Can change while running.
+          min_flow_speed: 0.05  # Flow-model cutoff [m/s], positive; startup only.
+          limits:
+            min: -36.0  # Mechanical lower deflection [deg].
+            max: 36.0   # Mechanical upper deflection [deg]; greater than min.
+          cm_distance: 4.0  # Rudder lever arm [m], nonzero.
+        model:
+          # Effective coefficient: delta [rad] = yaw torque / (K_s * distance * 1.75).
+          # Calibrate for the vehicle; this is a fixed gain, not a measured-flow law.
+          K_s: 1.0
+          # Flow-model coefficients, illustrated using the simulator's values.
+          # Calibrate for real hardware: K_L > 0, K_D0/K_D1 >= 0, all finite.
+          # These set steering in flow_model; fixed_gain uses only K_s.
+          K_L: 1.398093   # Lift = K_L * angle of attack [rad] * flow speed squared.
+          K_D0: 0.000575  # Drag = (K_D0 + K_D1 * angle of attack squared) * speed squared.
+          K_D1: 0.520834
+
+      rpm_conversion:
+        # Required in both strategies, including propeller mode: three finite
+        # doubles [a, b, c] for signed force [N] = a*RPM^2 + b*RPM + c.
+        # Use calibrated nonzero quadratic terms and real inverse roots over the
+        # requested force range. The reverse curve must produce negative RPM.
+        coef_fwd: [0.00000177778, 0.0, 0.0]
+        coef_bwd: [-0.00000177778, 0.0, 0.0]
+        max_rpm: 2200.0   # Forward RPM ceiling, common to all thrusters.
+        min_rpm: -2200.0  # Reverse RPM floor, common to all thrusters.
+
+        # Fields below are required only for thrust_rudder, even in mode 1.
+        # thrust always uses the calibrated curves and ignores this selection.
+        mode: 0  # Integer: 0 = propeller model; any other value = curves (use 1).
+        rho: 1025.0          # Fluid density [kg/m^3], positive for mode 0.
+        K_T_BP: 0.061461915  # Bollard-pull thrust coefficient, positive.
+        prop_pitch: 0.381    # Propeller pitch [m], positive.
+        D: 0.4318            # Propeller diameter [m], positive.

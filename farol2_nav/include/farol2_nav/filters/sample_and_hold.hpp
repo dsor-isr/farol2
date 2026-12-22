@@ -1,7 +1,13 @@
 #pragma once
 
 #include <farol2_nav/filters/base_filter.hpp>
+#include <farol2_utils/tf_utils.hpp>
 
+#include <rclcpp/rclcpp.hpp>
+
+#include <Eigen/Dense>
+
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,14 +25,20 @@ public:
   bool initialized() const override { return initialized_; }
 
 private:
-  bool has_measurement(const std::string & name) const;
+  bool has_initializer_measurement(const std::string & name) const;
   void mark_received(const std::string & name);
-  bool all_required_measurements_received() const;
+  bool all_initializer_measurements_received() const;
 
   bool initialized_{false};
-  std::vector<std::string> required_measurements_{};
-  std::vector<std::string> received_measurements_{};
+  std::vector<std::string> initializer_measurements_{};
+  std::vector<std::string> received_initializer_measurements_{};
   State s_{};
+  rclcpp::Clock::SharedPtr clock_{};
+  int64_t last_ground_velocity_stamp_ns_{-1};
+  int64_t last_water_velocity_stamp_ns_{-1};
+  std::string frame_prefix_ = std::string{};
+  std::string base_frame_ = "base_link";
+  std::unique_ptr<farol2_utils::StaticTransformLookup> static_tf_lookup_{};
 };
 
 }  // namespace filters

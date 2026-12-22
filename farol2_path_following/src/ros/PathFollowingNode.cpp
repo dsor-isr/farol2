@@ -1,7 +1,10 @@
 #include "PathFollowingNode.h"
+#include <farol2_utils/parameter_utils.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <stdexcept>
 
 #include <farol2_utils/angles.hpp> /* Contains auxiliary functions for angle wrap */
 
@@ -9,6 +12,11 @@ PathFollowingNode::PathFollowingNode() : Node("path_following",
                                               rclcpp::NodeOptions()
                                                 .automatically_declare_parameters_from_overrides(true)) {
   clock_ = this->get_clock();
+  if (!has_parameter("vc_timeout")) {declare_parameter<double>("vc_timeout", 1.0);}
+  vc_timeout_ = get_parameter("vc_timeout").as_double();
+  if (!std::isfinite(vc_timeout_) || vc_timeout_ <= 0.0) {
+    throw std::invalid_argument("vc_timeout must be finite and positive");
+  }
   this->initialiseSubscribers();
   this->initialisePublishers();
   /* NOTE: initialiseServices is implemented inside PathFollowingServices.cpp */
@@ -45,10 +53,10 @@ PathFollowingNode::~PathFollowingNode() {
  */
 PathFollowing *PathFollowingNode::createControllerLapierre() {
   /* Create the publishers for the node */
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(
                                 TOPIC_PUB_SURGE, 1));
 
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(
                                 TOPIC_PUB_YAW_RATE, 1));
 
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
@@ -65,7 +73,7 @@ PathFollowing *PathFollowingNode::createControllerLapierre() {
 
   /* Return the Path Following object */
   return new Lapierre(k1, k2, k3, theta, k_delta,
-                      this->publishers_[0], this->publishers_[1], this->publishers_[2]);
+                      this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0]);
 }
 
 /**
@@ -73,10 +81,10 @@ PathFollowing *PathFollowingNode::createControllerLapierre() {
  */
 PathFollowing *PathFollowingNode::createControllerBreivik() {
   /* Create the publishers for the node */
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(
                                 TOPIC_PUB_SURGE, 1));
 
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(
                                 TOPIC_PUB_YAW, 1));
 
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
@@ -88,15 +96,15 @@ PathFollowing *PathFollowingNode::createControllerBreivik() {
   delta_h = get_parameter("controller_gains.breivik.delta_h").as_double();
  
   /* Assign the new controller */
-  return new Breivik(this->publishers_[0], this->publishers_[1], this->publishers_[2], delta_h);
+  return new Breivik(this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0], delta_h);
 }
 
 PathFollowing *PathFollowingNode::createControllerAguiar() {
   /* Create the publishers for the node */
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(
                                 TOPIC_PUB_SURGE, 1));
 
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(
                                 TOPIC_PUB_YAW_RATE, 1));
 
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(
@@ -117,28 +125,28 @@ PathFollowing *PathFollowingNode::createControllerAguiar() {
 
   /* Assign the new controller */
   return new Aguiar(delta, kk, kz, k_pos, k_currents, 
-                    this->publishers_[0], this->publishers_[1], this->publishers_[2]);
+                    this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0]);
 }
 
 PathFollowing *PathFollowingNode::createControllerRelativeHeading() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SWAY, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SWAY, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_RABBIT, 1));
 
   double kx = get_parameter("controller_gains.relative_heading.kx").as_double();
   double ky = get_parameter("controller_gains.relative_heading.ky").as_double();
   double kz = get_parameter("controller_gains.relative_heading.kz").as_double();
   double yaw_offset = get_parameter("controller_gains.relative_heading.yaw_offset").as_double();
-  std::vector<double> p_sat = get_parameter("controller_gains.relative_heading.p_sat").as_double_array();
+  std::vector<double> p_sat = farol2_utils::getVectorParameter(*this, "controller_gains.relative_heading.p_sat", 2);
 
   return new RelativeHeading(kx, ky, kz, Eigen::Vector2d(p_sat.data()), yaw_offset,
-                             this->publishers_[0], this->publishers_[1], this->publishers_[2], this->publishers_[3]);
+                             this->reference_publishers_[0], this->reference_publishers_[1], this->reference_publishers_[2], this->publishers_[0]);
 }
 
 PathFollowing *PathFollowingNode::createControllerMarcelo() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW_RATE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW_RATE, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_RABBIT, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_OBSERVER_X, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_OBSERVER_Y, 1));
@@ -150,47 +158,47 @@ PathFollowing *PathFollowingNode::createControllerMarcelo() {
   double kz = get_parameter("controller_gains.marcelo.kz").as_double();
   double k_pos = get_parameter("controller_gains.marcelo.k_pos").as_double();
   double k_currents = get_parameter("controller_gains.marcelo.k_currents").as_double();
-  std::vector<double> rd = get_parameter("controller_gains.marcelo.rd").as_double_array();
-  std::vector<double> d = get_parameter("controller_gains.marcelo.d").as_double_array();
+  auto rd = farol2_utils::getVector3Parameter(*this, "controller_gains.marcelo.rd");
+  auto d = farol2_utils::getVector3Parameter(*this, "controller_gains.marcelo.d");
 
   return new Marcelo(delta, kk, kz, k_pos, k_currents, rd.data(), d.data(),
-                     this->publishers_[0], this->publishers_[1], this->publishers_[2], this->publishers_[3], this->publishers_[4]);
+                     this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0], this->publishers_[1], this->publishers_[2]);
 }
 
 PathFollowing *PathFollowingNode::createControllerFossen() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW, 1));
 
-  return new Fossen(this->publishers_[0], this->publishers_[1], this->set_path_mode_client_);
+  return new Fossen(this->reference_publishers_[0], this->reference_publishers_[1], this->set_path_mode_client_);
 }
 
 PathFollowing *PathFollowingNode::createControllerRomulo() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SWAY, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SWAY, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_RABBIT, 1));
 
-  std::vector<double> controller_gains = get_parameter("controller_gains.romulo.ke").as_double_array();
+  std::vector<double> controller_gains = farol2_utils::getVectorParameter(*this, "controller_gains.romulo.ke", 4);
   double kz = get_parameter("controller_gains.romulo.kz").as_double();
   controller_gains.push_back(kz);
 
-  return new Romulo(controller_gains, this->publishers_[0], this->publishers_[1], this->publishers_[2]);
+  return new Romulo(controller_gains, this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0]);
 }
 
 PathFollowing *PathFollowingNode::createControllerPramod() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_RABBIT, 1));
 
   double kp = get_parameter("controller_gains.pramod.kp").as_double();
   double ki = get_parameter("controller_gains.pramod.ki").as_double();
   std::vector<double> controller_gains{kp, ki};
 
-  return new Pramod(controller_gains, this->publishers_[0], this->publishers_[1], this->publishers_[2], this->set_path_mode_client_);
+  return new Pramod(controller_gains, this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0], this->set_path_mode_client_);
 }
 
 PathFollowing *PathFollowingNode::createControllerRavi() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_RABBIT, 1));
 
   double e_turn = get_parameter("controller_gains.ravi.e_turn").as_double();
@@ -200,12 +208,12 @@ PathFollowing *PathFollowingNode::createControllerRavi() {
   double epsilon_current = get_parameter("controller_gains.ravi.epsilon_current").as_double();
   std::vector<double> controller_gains{e_turn, min_corridor, xi, w0_min, epsilon_current};
 
-  return new Ravi(controller_gains, this->publishers_[0], this->publishers_[1], this->publishers_[2], this->set_path_mode_client_);
+  return new Ravi(controller_gains, this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0], this->set_path_mode_client_);
 }
 
 PathFollowing *PathFollowingNode::createControllerSamson() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW_RATE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW_RATE, 1));
 
   double k1 = get_parameter("controller_gains.samson.k1").as_double();
   double k2 = get_parameter("controller_gains.samson.k2").as_double();
@@ -213,18 +221,18 @@ PathFollowing *PathFollowingNode::createControllerSamson() {
   double theta = get_parameter("controller_gains.samson.theta").as_double();
   double k_delta = get_parameter("controller_gains.samson.k_delta").as_double();
 
-  return new Samson(k1, k2, k3, theta, k_delta, this->publishers_[0], this->publishers_[1], this->set_path_mode_client_);
+  return new Samson(k1, k2, k3, theta, k_delta, this->reference_publishers_[0], this->reference_publishers_[1], this->set_path_mode_client_);
 }
 
 PathFollowing *PathFollowingNode::createControllerIlos() {
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_SURGE, 1));
-  this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_YAW, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_SURGE, 1));
+  this->reference_publishers_.push_back(create_publisher<geometry_msgs::msg::Vector3>(TOPIC_PUB_YAW, 1));
   this->publishers_.push_back(create_publisher<std_msgs::msg::Float32>(TOPIC_PUB_RABBIT, 1));
 
   double delta = get_parameter("controller_gains.ilos.delta").as_double();
   double ki = get_parameter("controller_gains.ilos.ki").as_double();
 
-  return new ILOS(delta, ki, this->publishers_[0], this->publishers_[1], this->publishers_[2], this->set_path_mode_client_);
+  return new ILOS(delta, ki, this->reference_publishers_[0], this->reference_publishers_[1], this->publishers_[0], this->set_path_mode_client_);
 }
 
 bool PathFollowingNode::switchController(const std::string &algorithm_name, bool allow_when_running) {
@@ -293,12 +301,20 @@ void PathFollowingNode::deleteCurrentController() {
 
   /* Empty the list of publishers */
   this->publishers_.clear();
+  this->reference_publishers_.clear();
 }
 
 /**
  * @brief  Initialise all the subscribers
  */
 void PathFollowingNode::initialiseSubscribers() {
+  inner_loop_status_sub_ = create_subscription<farol2_inner_loop::msg::InnerLoopStatus>(
+    "inner_loop_status", rclcpp::QoS(1).transient_local(),
+    [this](const farol2_inner_loop::msg::InnerLoopStatus &status) {
+      inner_loop_velocity_mode_ = status.velocity_mode;
+      inner_loop_status_received_ = std::chrono::steady_clock::now();
+    });
+
 
   this->state_sub_ = create_subscription<farol2_interfaces::msg::NavigationState>(
                       TOPIC_SUB_STATE,
@@ -322,8 +338,25 @@ void PathFollowingNode::initialiseSubscribers() {
  */
 void PathFollowingNode::initialisePublishers() {
 
+  this->createMissionStatusPublisher();
+}
+
+/**
+ * @brief mission_status is latched (transient local) by every FAROL2 node that
+ * publishes it, so a monitor that connects later still receives the current
+ * status. A new publisher holds nothing until it publishes.
+ */
+void PathFollowingNode::createMissionStatusPublisher() {
   this->mission_status_pub_ = create_publisher<std_msgs::msg::Int8>(
-                                TOPIC_PUB_MISSION_STATUS, 1);
+                                TOPIC_PUB_MISSION_STATUS, rclcpp::QoS(1).transient_local());
+  this->published_mission_status_ = -1;
+}
+
+void PathFollowingNode::publishMissionStatus(int status) {
+  std_msgs::msg::Int8 msg;
+  msg.data = static_cast<int8_t>(status);
+  this->published_mission_status_ = status;
+  this->mission_status_pub_->publish(msg);
 }
 
 /**
@@ -334,9 +367,13 @@ void PathFollowingNode::initialisePublishers() {
  * for the virtual target gamma
  */
 void PathFollowingNode::vcCallback(const std_msgs::msg::Float32 &msg) {
-
-  /* Update the desired synchronization correction term */
+  if (!std::isfinite(msg.data)) {
+    this->path_state_.vc = 0.0;
+    vc_received_.reset();
+    return;
+  }
   this->path_state_.vc = msg.data;
+  vc_received_ = now();
 }
 
 /**
@@ -403,9 +440,9 @@ void PathFollowingNode::vehicleStateCallback(const farol2_interfaces::msg::Navig
   this->vehicle_state_.eta2 << roll, pitch, yaw;
 
   /* Update the vehicle linear velocity */
-  this->vehicle_state_.v1 << msg.velocity_over_ground_body.x,
-                             msg.velocity_over_ground_body.y,
-                             msg.velocity_over_ground_body.z;
+  this->vehicle_state_.v1 << msg.velocity_over_ground.x,
+                             msg.velocity_over_ground.y,
+                             msg.velocity_over_ground.z;
 
   /* Update the vehicle angular velocity */
   this->vehicle_state_.v2 << farol2_utils::deg2rad(msg.angular_velocity.x),
@@ -441,6 +478,14 @@ void PathFollowingNode::timerIterCallback() {
    * algorithm */
   if (!this->has_received_path_state || !this->has_received_vehicle_state)
     return;
+
+  // CPF may stop or crash without another callback; never retain its correction indefinitely.
+  if (!vc_received_ || now() < *vc_received_ ||
+    (now() - *vc_received_).seconds() > vc_timeout_)
+  {
+    this->path_state_.vc = 0.0;
+    vc_received_.reset();
+  }
 
   /* Update the values inside the PathFollowing controller */
   this->pf_algorithm_->UpdateVehicleState(this->vehicle_state_);
@@ -505,6 +550,8 @@ void PathFollowingNode::stopAlgorithm() {
   /* Reset the flags used in the first iteration */
   this->has_received_vehicle_state = false;
   this->has_received_path_state = false;
+  this->path_state_.vc = 0.0;
+  vc_received_.reset();
 
   /* Call the service to reset the path */
   std::shared_ptr<farol2_planning::srv::ResetPath::Request> req = std::make_shared<farol2_planning::srv::ResetPath::Request>();
@@ -516,6 +563,12 @@ void PathFollowingNode::stopAlgorithm() {
  * @brief  Auxiliar method to stop the algorithm
  */
 void PathFollowingNode::missionStatusCallback(const std_msgs::msg::Int8 &msg) {
+
+  /* Another node changed the status: the one this node holds latched is now
+   * stale, so drop it rather than hand it to a monitor that connects later */
+  if (msg.data != this->published_mission_status_ && this->published_mission_status_ != -1) {
+    this->createMissionStatusPublisher();
+  }
 
   /* If the flag changed and the path following was running, then stop */
   if (msg.data != FLAG_PF && !this->timer_->is_canceled()) {

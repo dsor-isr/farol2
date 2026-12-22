@@ -71,13 +71,14 @@ def generate_launch_description():
 
   thruster_allocation_node = Node(
     package='farol2_allocation',
-    namespace=PathJoinSubstitution([vehicle_ns, 'allocation']),
+    namespace=PathJoinSubstitution([vehicle_ns]),
     executable='allocation_node',
-    name='thruster_allocation',
+    name='actuator_allocation',
     output='screen',
     parameters=params,
     remappings=[
       # Subscribers
+      ('inner_loop_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/status')]),
       ('thrust_x', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_x')]),
       ('thrust_y', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_y')]),
       ('thrust_z', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/thrust_z')]),
@@ -88,7 +89,7 @@ def generate_launch_description():
       ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
       # Publishers
       ('rpm_command', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/rpm_command')]),
-      ('rudder_command', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/rudder_command')]),
+      ('control_surface_angle', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/control_surface_angle')]),
     ]
   )
 

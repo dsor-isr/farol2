@@ -1,0 +1,18 @@
+# Conventions
+
+Namespaces normally use vehicle name plus ID, such as `/myellow0/`. Navigation
+uses NED and body forward/right/down axes. Distances are metres; ROS control
+attitude/rate interfaces use degrees/degrees/s, while model/TF calculations
+usually use radians. Each interface reference states its units and exceptions.
+NaN marks unused motion-reference components; zero is an active setpoint.
+
+`mission_status` coordinates idle (0), waypoint (4) and path following (6).
+It is latched (transient local, depth 1): a vehicle starts idle, and a tool
+that connects later receives the current value.
+State publication does not universally imply fresh underlying measurements;
+read the navigation and controller timeout rules. Path-following controller
+compatibility and legacy limits are listed in its
+[controller reference](../farol2_path_following/docs/controllers.md).
+
+Vehicle settings and the order they load in are described in the
+[bringup configuration](../farol2_bringup/docs/configuration.md).

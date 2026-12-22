@@ -1,0 +1,12 @@
+/* Keep wide parameter / interface tables readable. */
+.md-typeset table:not([class]) {
+  font-size: 0.75rem;
+}
+.md-typeset table:not([class]) td {
+  vertical-align: top;
+}
+
+/* Long display equations scroll instead of overflowing. */
+.md-typeset .arithmatex {
+  overflow-x: auto;
+}

@@ -1,228 +1,63 @@
-# FAROL CLI
+# farol2_cli
 
-`farol` is a fast, pure Bash command dispatcher for FAROL development helpers.
-It does not need `colcon build`, ROS package installation, Python imports, or
-workspace sourcing for top-level dispatch or completion.
+## Introduction
 
-## Install
+`farol` provides shell commands for building and navigating a FAROL2 workspace,
+switching between workspaces, running natively or in a container, starting Isaac
+Sim scenarios, selecting driver packages, and working with bags and serial devices.
 
-```bash
-./install.sh
-```
+## Functional description
 
-This symlinks:
+Build and navigation commands accept short package names such as `nav` for
+`farol2_nav`. Driver profiles select which driver packages are available to build;
+selecting a profile does not build or start them.
 
-```text
-~/.local/bin/farol
-~/.local/share/bash-completion/completions/farol
-~/.local/share/farol/farol.bash
-```
+`farol ws use` chooses the workspace every terminal works in. `FAROL_ENV` chooses
+where commands run: on the host or in a container. `farol up` starts a scenario
+as a tmux session, one window per process.
 
-By default, `install.sh` also adds these idempotent lines to `~/.bashrc`:
+Enable [shell integration](docs/shell-integration.md) to let `farol cd` change
+directory and `farol source` load the workspace environment. Without it, they
+print the corresponding path or command. Tab completion helps select commands
+and package names; packages hidden by `COLCON_IGNORE` are omitted.
 
-```text
-export PATH="$HOME/.local/bin:$PATH"
-source "$HOME/.local/share/farol/farol.bash"
-```
+## Configuration
 
-That makes `farol` and `farol cd ...` work in future Bash terminals. To install
-only the symlinks and skip `.bashrc` edits:
+See [shell setup](docs/shell-integration.md) for installation and completion.
 
-```bash
-./install.sh --no-modify-shell-rc
-```
-
-For a one-off shell without installing:
-
-```bash
-export PATH="$PWD/bin:$PATH"
-source shell/farol.bash
-```
-
-`shell/farol.bash` loads Bash completion automatically.
-
-`shell/farol.bash` also sources lightweight snippets from `profile.d/*.bash`.
-Use that folder for aliases, prompt tweaks, environment variables, and small
-shell functions that should always be available. Set
-`FAROL_DISABLE_PROFILE=1` before sourcing `shell/farol.bash` to skip them.
-
-## Uninstall
-
-```bash
-./uninstall.sh
-```
-
-## Commands
-
-```bash
-farol help
-farol build
-farol clean
-farol source
-farol ws status
-farol ws root
-farol pkg src farol2_nav
-farol pkg share farol2_nav
-farol cd planning
-farol bridge serial /dev/ttyACM0
-farol bag info my_bag
-farol bag topics my_bag
-farol bag play my_bag --rate 2
-farol bag crop my_bag 10 20 -a
-farol bag crop my_bag 10 20 '/magicelectric0/measurement/*'
-farol drivers profiles
-farol drivers set all
-farol drivers set magicelectric
-farol drivers status
-farol drivers enable
-farol drivers disable
-farol kill ros
-```
-
-`farol cd ...` changes directory when the optional shell integration is sourced.
-Without that integration, the executable prints a path and can still be used as:
-
-```bash
-cd "$(farol cd path_following)"
-```
-
-## Command Map
-
-| User command | Backend script |
+| Setting | Meaning |
 | --- | --- |
-| `farol build` / `farol ws build` | `libexec/farol-build` |
-| `farol clean` / `farol ws clean` | `libexec/farol-clean` |
-| `farol source` | `libexec/farol-source` |
-| `farol cd` | `libexec/farol-cd` |
-| `farol pkg src` | `libexec/farol-pkg-src` |
-| `farol pkg share` | `libexec/farol-pkg-share` |
-| `farol pkg cd-src` | `libexec/farol-pkg-cd-src` |
-| `farol bag crop` | `libexec/farol-bag-crop` |
-| `farol bag info` | `libexec/farol-bag-info` |
-| `farol bag play` | `libexec/farol-bag-play` |
-| `farol bag topics` | `libexec/farol-bag-topics` |
-| `farol bridge serial` / `farol serial bridge` | `libexec/farol-bridge-serial` |
-| `farol drivers ...` | `libexec/farol-drivers` |
-| `farol kill ros` | `libexec/farol-kill-ros` |
-| `farol ws status` | `libexec/farol-ws-status` |
-| `farol ws root` | `libexec/farol-ws-root` |
+| `COLCON_ROOT` | Preferred workspace root; the shell integration sets it to the workspace chosen with `farol ws use`. Otherwise, the workspace is inferred from your current directory. |
+| `FAROL_WS_HOME` | Where `farol ws use NAME` and `farol ws list` look for workspaces; default `~/dsor`. |
+| `FAROL_ENV` | Where commands run: `native` (default) or `docker`. |
+| `FAROL_ENV_IMAGE` | Container image for `FAROL_ENV=docker`; default `farol2-env:jazzy`. |
+| `FAROL_ISAAC_ROOT` | The Farol-Isaac checkout, needed by `farol up`. |
+| `FAROL_SESSION` | The session that `status`, `restart` and the other session commands act on when several run. |
+| `FAROL_STOP_TIMEOUT` | Seconds `farol stop` waits after Ctrl-C before SIGTERM; default 15. |
+| `ROS_DOMAIN_ID` | The ROS domain of everything farol runs. When unset, farol picks one from 1 to 100 for your user and machine, and the shell integration sets it in every terminal. |
+| `ROSDATA_DIR` | Where `bag_record.launch.py` saves bags; mounted into containers at the same path. |
+| `PATH` | Include `~/.local/bin`, where `install.sh` puts `farol`. |
+| `FAROL_DISABLE_PROFILE` | Set to `1` before sourcing the Bash integration to skip `profile.d/*.bash`. Other values leave snippets enabled. |
+| ROS environment | ROS commands use your sourced environment, including the selected ROS domain. In a container, `ROS_DOMAIN_ID`, `ROS_AUTOMATIC_DISCOVERY_RANGE`, `RMW_IMPLEMENTATION` and `RCUTILS_COLORIZED_OUTPUT` are passed in. |
 
-## Driver Profiles
+Driver profiles currently include `magicelectric`, `bluerov`, and `all`. They
+apply to `src/farol2_drivers`, independently of vehicle settings in
+`farol2_bringup`. See [driver-profile details](docs/commands.md#driver-profiles).
 
-`farol drivers` manages which packages under
-`$COLCON_ROOT/src/farol2_drivers` are visible to colcon.
+## ROS interfaces
 
-```bash
-farol drivers disable
-```
+Use the following commands; the CLI exposes no direct topics or services.
 
-creates a managed `COLCON_IGNORE` in the `farol2_drivers` repository root,
-so colcon ignores the entire drivers tree.
-
-```bash
-farol drivers enable
-```
-
-removes only the managed root `COLCON_IGNORE` from the `farol2_drivers`
-repository. Package-level profile ignores are left as they are, so
-`enable`/`disable` work as a quick on/off switch for the whole driver tree.
-`farol drivers set all` removes driver `COLCON_IGNORE` files outside the
-`legacy` subtree and rebuilds all active driver packages. The legacy
-`COLCON_IGNORE` is intentionally preserved.
-
-```bash
-farol drivers set magicelectric
-```
-
-removes the managed root ignore, enables the packages listed in
-`config/drivers.bash` for the `magicelectric` profile, and adds managed
-`COLCON_IGNORE` files to the other driver package directories. The current
-profile is recorded in `farol2_drivers/.farol_drivers_profile`.
-
-`farol cd` and Bash completion skip packages hidden by `COLCON_IGNORE`, so
-disabled driver packages stop appearing as navigation targets too.
-
-## Completion
-
-Bash completion does not call Python, ROS, colcon, or `farol`. It is loaded by
-`shell/farol.bash` and also installed as a standard bash-completion file. Most
-command completion is static. `farol cd` completion additionally scans
-`$COLCON_ROOT/src/**/package.xml` with Bash globbing and suggests package
-directory names with a leading `farol2_` stripped, so `farol2_planning`
-completes as `planning`.
-Packages under a `COLCON_IGNORE` are skipped, which keeps driver profile
-selection reflected in `farol cd <TAB>`.
-If your system does not load `~/.local/share/bash-completion/completions`
-automatically, source it manually:
-
-```bash
-source /path/to/farol2_cli/completion/farol.bash
-```
-
-Zsh users can source:
-
-```zsh
-source /path/to/farol2_cli/completion/farol.zsh
-```
-
-## Migration Notes
-
-The previous `farol2_cli` was an `ament_python` package with an argparse entry
-point. That has been removed. The CLI now runs directly from `bin/farol` and
-dispatches to `libexec/` scripts. Existing legacy functions in
-`farol2_scripts/` remain available.
-
-Legacy mapping:
-
-| Old helper | New command |
+| Command group | Purpose |
 | --- | --- |
-| `farol_build` | `farol build` |
-| `farol_clean` | `farol clean` |
-| `crop_bag` | `farol bag crop` |
-| `serial_bridge` | `farol bridge serial` |
-| `nuke_ros2` | `farol kill ros` |
+| `build`, `clean`, `source` | Build, remove generated workspace directories, or source setup. |
+| `ws` | Choose the workspace every terminal uses, list workspaces, or inspect workspace paths. |
+| `env` | Build the container image, or open a shell or run a command in the `FAROL_ENV` environment. |
+| `up`, `status`, `attach`, `logs`, `stop`, `start`, `restart`, `down` | Start a scenario (Isaac Sim and each vehicle's stack) and control its windows. |
+| `cd`, `pkg` | Find source/installed paths and navigate with shell integration. |
+| `drivers` | List or change driver-package visibility to colcon. |
+| `bag` | Inspect, play, list topics, or crop a ROS 2 bag. |
+| `bridge serial` | Connect a serial device to a pseudo-terminal using `socat`. |
+| `kill ros` | Stop processes matching the script's ROS command-line patterns. This is not scoped to a workspace or ROS domain. |
 
-## Adding A New Command
-
-To add:
-
-```bash
-farol foo bar
-```
-
-create:
-
-```text
-libexec/farol-foo-bar
-```
-
-Then add `foo` and `bar` to:
-
-```text
-bin/farol
-completion/farol.bash
-completion/farol.zsh
-README.md
-```
-
-Keep dispatch and completion static. Put expensive work in the backend script.
-Put always-sourced shell customizations in `profile.d/*.bash`, not in
-`bin/`, `libexec/`, or `completion/`.
-
-## Speed Design
-
-`bin/farol` only parses one or two command words and `exec`s a backend. Static
-completion avoids all dynamic discovery. Commands that need ROS or colcon call
-those tools only after the concrete subcommand is selected.
-
-## Manual Test Checklist
-
-```bash
-./bin/farol help
-./bin/farol --help
-./bin/farol invalid_command
-./bin/farol bag help
-./bin/farol kill help
-grep -R "python" completion/
-time ./bin/farol help
-```
+See the [command reference](docs/commands.md) for options, examples, and effects.
