@@ -44,13 +44,17 @@ _farol() {
     bag) _describe 'bag command' bag_sub ;;
     bridge) _describe 'bridge command' bridge_sub ;;
     env) _describe 'env command' env_sub ;;
+    polar)
+      [[ "$words[CURRENT-1]" == --port ]] && return
+      compadd -- --port --help
+      ;;
     up)
       if [[ "$words[CURRENT-1]" == --sim ]]; then
         compadd isaac builtin
         return
       fi
       if [[ "$PREFIX" == -* ]]; then
-        compadd -- --sim --rosbridge --polar --headless --livestream --dev --force --name --no-attach --help
+        compadd -- --sim --polar --headless --livestream --dev --force --name --no-attach --help
         return
       fi
       # The scenarios of the workspace in use, as farol up finds them.

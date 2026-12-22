@@ -24,6 +24,9 @@ farol up expo_3medusa --sim builtin   # the same scenario in the built-in simula
 farol up expo_3medusa --polar         # and Polar, the map, at http://localhost:5180
 ```
 
+To add Polar to a session started without `--polar`, run `farol polar` in another
+terminal: it starts Polar and its rosbridge, and Ctrl-C stops both.
+
 `farol up` first checks that no other simulation runs in your ROS domain (it
 refuses to start if one does; `--force` starts anyway), then opens a tmux session
 with a window for the simulator, one per vehicle and a shell. Each vehicle stack starts once

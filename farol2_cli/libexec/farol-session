@@ -35,7 +35,7 @@ print_help() {
     cat <<'EOF'
 Usage:
   farol up SCENARIO [--sim isaac|builtin] [--name NAME] [--no-attach]
-          [--rosbridge] [--polar] [--headless|--livestream] [--dev] [--force]
+          [--polar] [--headless|--livestream] [--dev] [--force]
                                               Start the simulator and every vehicle's stack
   farol status                                Show each window: running or exited
   farol attach [WINDOW]                       Open the session (Ctrl-b d to leave it)
@@ -58,9 +58,9 @@ FAROL_ENV environment) and a shell, all in the ROS domain farol uses:
 ROS_DOMAIN_ID, or else one picked for your user and machine (1 to 100). up
 first checks that no other simulation runs in that domain, and refuses to
 start if one does; --force starts anyway.
---rosbridge adds a rosbridge window (port 9090), for Polar; --polar adds it
-and a polar window that runs Polar (FAROL_POLAR_ROOT, default ~/dsor/polar),
-unless Polar already runs. The
+--polar adds a rosbridge window (port 9090) and a polar window that runs
+Polar, the ground control station (FAROL_POLAR_ROOT, default ~/dsor/polar);
+a rosbridge or Polar that already runs is used instead. The
 session is named after the scenario unless --name. The workspace must be
 built first (farol build): up never compiles. Isaac Sim opens a window on
 the desktop unless --headless or --livestream; --dev runs Farol-Isaac's own
@@ -292,7 +292,6 @@ cmd_up() {
             --name) shift; name="${1:-}" ;;
             --sim) shift; sim="${1:-}"; [[ -n "$sim" ]] || farol_die "--sim needs isaac or builtin" ;;
             --no-attach) attach=false ;;
-            --rosbridge) rosbridge=true ;;
             --polar) polar=true; rosbridge=true ;;
             --headless|--livestream) isaac_launch_args+=("$1") ;;
             --dev) isaac_docker_args+=(--dev) ;;
@@ -348,10 +347,11 @@ cmd_up() {
             polar=false
         fi
     fi
-    # Only one rosbridge can listen on its port, and Polar's own launcher
-    # starts one too.
-    if [[ "$rosbridge" == true ]] && (exec 3<>/dev/tcp/127.0.0.1/9090) 2>/dev/null; then
-        farol_die "port 9090 is in use, probably by another rosbridge; stop it first (for Polar, start only its server)"
+    # Only one rosbridge can listen on its port: one that already runs (from
+    # farol polar, say) serves the session too.
+    if [[ "$rosbridge" == true ]] && farol_port_open 9090; then
+        printf 'rosbridge is already running on port 9090: the session uses it.\n'
+        rosbridge=false
     fi
     dir="$root/.farol/sessions/$session"
     mkdir -p "$dir"
@@ -500,13 +500,8 @@ exec $(quote "${launch[@]}")"
             --name "${PREFIX}${session}-${window}" -- bash -c "$script")"
     done
     if [[ "$rosbridge" == true ]]; then
-        script="ros2 pkg prefix rosbridge_server >/dev/null 2>&1 || {
-    echo 'rosbridge is not installed. Docker: farol env build. Native: sudo apt install ros-jazzy-rosbridge-suite' >&2
-    exit 1
-}
-exec ros2 launch rosbridge_server rosbridge_websocket_launch.xml"
         add_window rosbridge "$(quote "$CLI_BIN" env run \
-            --name "${PREFIX}${session}-rosbridge" -- bash -c "$script")"
+            --name "${PREFIX}${session}-rosbridge" -- bash -c "$FAROL_ROSBRIDGE_SCRIPT")"
     fi
     # Polar runs in its own Docker container, started from the host.
     if [[ "$polar" == true ]]; then

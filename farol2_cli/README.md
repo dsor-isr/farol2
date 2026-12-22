@@ -55,7 +55,7 @@ Use the following commands; the CLI exposes no direct topics or services.
 | `ws` | Choose the workspace every terminal uses, list workspaces, or inspect workspace paths. |
 | `env` | Build the container image, or open a shell or run a command in the `FAROL_ENV` environment. |
 | `up`, `status`, `attach`, `logs`, `stop`, `start`, `restart`, `down` | Start a scenario (Isaac Sim and each vehicle's stack) and control its windows. |
-| `polar` | Start Polar, the ground control station. |
+| `polar` | Start Polar, the ground control station, and its rosbridge. |
 | `cd`, `pkg` | Find source/installed paths and navigate with shell integration. |
 | `drivers` | List or change driver-package visibility to colcon. |
 | `bag` | Inspect, play, list topics, or crop a ROS 2 bag. |

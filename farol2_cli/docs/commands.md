@@ -123,13 +123,12 @@ farol down
 | `farol start WINDOW...` | Run a stopped window's command again. |
 | `farol restart WINDOW...` | `stop`, then `start`. |
 | `farol down` | Stop every window, vehicles before Isaac Sim, and end the session. |
-| `farol polar` | Start [Polar](https://github.com/dsor-isr/polar), the ground control station, in the foreground; Ctrl-C stops it. If Polar already runs, print its address instead. |
+| `farol polar [--port PORT]` | Start [Polar](https://github.com/dsor-isr/polar), the ground control station, and the rosbridge it reaches ROS through, in the foreground; Ctrl-C stops both. Polar serves on `--port` (1 to 65535, but not rosbridge's 9090), by default on `POLAR_PORT` from Polar's `gcs.local` or the environment, else 5180. rosbridge runs like the vehicles: in the `FAROL_ENV` environment and farol's ROS domain. Whichever of the two already runs is used instead. |
 
 | `up` option | Meaning |
 | --- | --- |
 | `--sim isaac\|builtin` | Run in this simulator instead of the scenario's own. |
-| `--rosbridge` | Also run rosbridge (port 9090) in a `rosbridge` window, for [Polar](https://github.com/dsor-isr/polar). |
-| `--polar` | Also run rosbridge and Polar, in `rosbridge` and `polar` windows; a Polar that already runs is used instead. |
+| `--polar` | Also run rosbridge (port 9090) and [Polar](https://github.com/dsor-isr/polar), in `rosbridge` and `polar` windows; a rosbridge or Polar that already runs is used instead. |
 | `--headless` | No Isaac Sim window. |
 | `--livestream` | Stream Isaac Sim instead of opening a window; see Farol-Isaac's [streaming guide](https://github.com/dsor-isr/Farol-Isaac/blob/main/docs/Usage/02-Headless-And-Streaming.md). |
 | `--dev` | Run Farol-Isaac's checked-out `modules/` instead of those in its image. |

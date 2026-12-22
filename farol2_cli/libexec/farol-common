@@ -116,19 +116,53 @@ or set FAROL_POLAR_ROOT to your Polar checkout"
     printf '%s\n' "$root"
 }
 
-# Polar's port, as its launcher sees it: POLAR_PORT from its gcs.local, else
-# from the environment, else 5180. $1 is Polar's checkout.
-farol_polar_port() {
+# Dies unless $1 is a port Polar can use: 1 to 65535, but not rosbridge's 9090.
+# $2 names the setting it came from, for the message.
+farol_check_port() {
+    local port="$1" setting="$2"
+    if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+        farol_die "$setting must be a port number from 1 to 65535, not '$port'"
+    fi
+    if ((port == 9090)); then
+        farol_die "$setting cannot be 9090: rosbridge uses that port"
+    fi
+}
+
+# POLAR_PORT as Polar's gcs.local sets it, or nothing. $1 is Polar's checkout.
+farol_polar_local_port() {
     local port=""
     if [[ -f "$1/gcs.local" ]]; then
         port="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?POLAR_PORT=//p' "$1/gcs.local" | tail -n 1)"
         port="${port%%#*}"
         port="${port//[\"\' ]/}"
     fi
-    printf '%s\n' "${port:-${POLAR_PORT:-5180}}"
+    printf '%s\n' "$port"
+}
+
+# Polar's port, as its launcher sees it: POLAR_PORT from its gcs.local, else
+# from the environment, else 5180. Dies if it is not a usable port. $1 is
+# Polar's checkout.
+farol_polar_port() {
+    local port
+    port="$(farol_polar_local_port "$1")"
+    if [[ -n "$port" ]]; then
+        farol_check_port "$port" "POLAR_PORT in $1/gcs.local"
+    else
+        port="${POLAR_PORT:-5180}"
+        farol_check_port "$port" POLAR_PORT
+    fi
+    printf '%s\n' "$port"
 }
 
 # True if something listens on 127.0.0.1:$1.
 farol_port_open() {
     (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
+
+# The rosbridge Polar reaches ROS through, on port 9090: a bash -c script for
+# farol env run, used by farol up --polar and farol polar.
+FAROL_ROSBRIDGE_SCRIPT="ros2 pkg prefix rosbridge_server >/dev/null 2>&1 || {
+    echo 'rosbridge is not installed. Docker: farol env build. Native: sudo apt install ros-jazzy-rosbridge-suite' >&2
+    exit 1
+}
+exec ros2 launch rosbridge_server rosbridge_websocket_launch.xml"

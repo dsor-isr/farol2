@@ -1,40 +1,99 @@
 #!/usr/bin/env bash
-# farol polar: start Polar, the ground control station, from its checkout.
+# farol polar: start Polar, the ground control station, and the rosbridge it
+# reaches ROS through; whichever of the two already runs is used instead.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=farol-common
 source "$SCRIPT_DIR/farol-common"
+CLI_BIN="$(cd -- "$SCRIPT_DIR/../bin" && pwd)/farol"
+BRIDGE_NAME="farol-polar-rosbridge"
 
 print_help() {
     cat <<'HELP'
-Usage: farol polar
+Usage: farol polar [--port PORT]
 
-Start Polar, the ground control station, in Docker; Ctrl-C stops it. Then open
-http://localhost:5180 (or POLAR_PORT from Polar's gcs.local). The first start
-builds Polar, which takes a few minutes.
+Start Polar, the ground control station, and rosbridge, which Polar reaches ROS
+through on port 9090; Ctrl-C stops both. Then open http://localhost:PORT. The
+first start builds Polar, which takes a few minutes.
 
-Polar is found in FAROL_POLAR_ROOT, by default ~/dsor/polar. It reaches ROS
-through rosbridge on port 9090: start the simulation with
-farol up SCENARIO --rosbridge, or use farol up SCENARIO --polar, which starts
-rosbridge and Polar in the session. If Polar already runs, this says where.
+--port PORT serves Polar on PORT: 1 to 65535, except rosbridge's 9090. The
+default is POLAR_PORT, from Polar's gcs.local or the environment, else 5180.
+
+rosbridge runs like the vehicles: in the FAROL_ENV environment, in farol's ROS
+domain, with the workspace's message types. Polar runs in Docker, from
+FAROL_POLAR_ROOT (default ~/dsor/polar). Whichever of the two already runs,
+from farol up --polar say, is used instead.
 HELP
 }
 
-case "${1:-}" in
-    -h|--help|help) print_help; exit 0 ;;
-    "") ;;
-    *) farol_die "polar takes no arguments (see farol polar --help)" ;;
-esac
+port="" port_given=false
+while (($#)); do
+    case "$1" in
+        -h|--help|help) print_help; exit 0 ;;
+        --port)
+            (($# >= 2)) || farol_die "--port needs a port number"
+            port="$2" port_given=true
+            shift
+            ;;
+        *) farol_die "unknown option for polar: $1 (see farol polar --help)" ;;
+    esac
+    shift
+done
+if [[ "$port_given" == true ]]; then
+    farol_check_port "$port" --port
+fi
 
 root="$(farol_polar_root_or_die)"
-port="$(farol_polar_port "$root")"
-if farol_port_open "$port"; then
+if [[ "$port_given" == true ]]; then
+    # Polar's launcher reads gcs.local after the environment, so its POLAR_PORT
+    # would win over --port.
+    local_port="$(farol_polar_local_port "$root")"
+    if [[ -n "$local_port" && "$local_port" != "$port" ]]; then
+        farol_die "Polar's gcs.local sets POLAR_PORT=$local_port, which overrides --port $port; remove that line from $root/gcs.local, or use --port $local_port"
+    fi
+else
+    port="$(farol_polar_port "$root")"
+fi
+export POLAR_PORT="$port"
+polar_running=false bridge_running=false
+if farol_port_open "$port"; then polar_running=true; fi
+if farol_port_open 9090; then bridge_running=true; fi
+
+if [[ "$polar_running" == true && "$bridge_running" == true ]]; then
     printf 'Polar is already running: http://localhost:%s\n' "$port"
     exit 0
 fi
-if ! farol_port_open 9090; then
-    printf 'farol: no rosbridge on port 9090 yet: Polar shows no vehicles until one runs (farol up SCENARIO --rosbridge)\n' >&2
+if [[ "$polar_running" == true ]]; then
+    printf 'Polar is already running: http://localhost:%s. Starting rosbridge for it (Ctrl-C stops it)\n' "$port"
+    exec "$CLI_BIN" env run --name "$BRIDGE_NAME" -- bash -c "$FAROL_ROSBRIDGE_SCRIPT"
+fi
+
+bridge_pid=""
+# Ends rosbridge once Polar has stopped. A background command ignores Ctrl-C,
+# so it gets SIGTERM, which ros2 launch and docker run both pass on.
+stop_rosbridge() {
+    [[ -n "$bridge_pid" ]] || return 0
+    local waited=0
+    kill -TERM "$bridge_pid" 2>/dev/null || true
+    while kill -0 "$bridge_pid" 2>/dev/null && ((waited < 50)); do
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    kill -KILL "$bridge_pid" 2>/dev/null || true
+    wait "$bridge_pid" 2>/dev/null || true
+    if [[ "${FAROL_ENV:-native}" == docker ]]; then
+        docker rm --force "$BRIDGE_NAME" >/dev/null 2>&1 || true
+    fi
+}
+if [[ "$bridge_running" == true ]]; then
+    printf 'rosbridge is already running on port 9090: Polar uses it.\n'
+else
+    "$CLI_BIN" env run --name "$BRIDGE_NAME" -- bash -c "$FAROL_ROSBRIDGE_SCRIPT" &
+    bridge_pid=$!
+    trap stop_rosbridge EXIT
+    # Ctrl-C stops Polar; this script outlives it to stop rosbridge.
+    trap ':' INT
 fi
 printf 'Starting Polar from %s: http://localhost:%s (Ctrl-C stops it)\n' "$root" "$port"
-exec "$root/start_gcs.sh"
+"$root/start_gcs.sh"

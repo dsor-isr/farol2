@@ -47,7 +47,7 @@ Commands:
   stop|start|restart <window>...
                         Control one window's process
   down                  Stop every window and end the session
-  polar                 Start Polar, the ground control station (Ctrl-C stops it)
+  polar [--port PORT]   Start Polar and its rosbridge (Ctrl-C stops both)
   env build             Build the farol2-env container image
   env shell             Open a shell in the FAROL_ENV environment
   env run -- <command>  Run a command in the FAROL_ENV environment

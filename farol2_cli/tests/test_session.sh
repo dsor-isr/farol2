@@ -61,6 +61,7 @@ echo "fake-ros2 $* domain=${ROS_DOMAIN_ID:-unset} root=${COLCON_ROOT:-unset}"
 case "$*" in
     *vehicle_id:=1*) trap '' INT; echo hello-stubborn ;;
     *vehicle_id:=2*) echo hello-crash; exit 3 ;;
+    *rosbridge_server*) trap 'echo fake-rosbridge-stopped; exit 0' TERM; echo hello-ok; while :; do sleep 0.2; done ;;
     *) echo hello-ok ;;
 esac
 exec sleep 1000
@@ -233,15 +234,6 @@ check "FAROL_SESSION picks one" contains "$(FAROL_SESSION=demo "$FAROL" status 2
 up "$tmp/solo.yaml" --name solo2 >/dev/null
 check "--name runs a scenario under another session name" session_running solo2
 "$FAROL" down --session solo2 >/dev/null
-out="$(up "$tmp/solo.yaml" --name bridge --rosbridge)"
-check "--rosbridge adds a rosbridge window before the shell" contains "$out" "Started session bridge in ROS domain 77: isaac myellow5 rosbridge shell"
-check "which runs rosbridge's websocket launch" eventually eval 'grep -q "fake-ros2 launch rosbridge_server rosbridge_websocket_launch.xml" "$sessions/bridge/logs/rosbridge.log"'
-"$FAROL" down --session bridge >/dev/null
-python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 9090)); s.listen(); time.sleep(30)' &
-listener=$!
-eventually eval '(exec 3<>/dev/tcp/127.0.0.1/9090) 2>/dev/null'
-check "--rosbridge is refused while port 9090 is in use" contains "$(up "$tmp/solo.yaml" --name bridge --rosbridge)" "port 9090 is in use"
-kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null
 
 echo "== Polar"
 # A fake Polar checkout whose launcher prints its port and runs until Ctrl-C,
@@ -256,27 +248,83 @@ trap 'echo fake-polar-stopped; exit 0' INT TERM
 while :; do sleep 0.2; done
 FAKE
 chmod +x "$tmp/polar/start_gcs.sh"
+# The same Polar without gcs.local, and one whose gcs.local takes rosbridge's port.
+mkdir -p "$tmp/polar2" "$tmp/badpolar"
+cp "$tmp/polar/start_gcs.sh" "$tmp/polar2/"
+cp "$tmp/polar/start_gcs.sh" "$tmp/badpolar/"
+printf 'POLAR_PORT=9090\n' >"$tmp/badpolar/gcs.local"
+for bad in abc 0 65536 05180; do
+    check "farol polar refuses --port $bad" contains "$("$FAROL" polar --port "$bad" 2>&1)" "--port must be a port number from 1 to 65535, not '$bad'"
+done
+check "and rosbridge's port" contains "$("$FAROL" polar --port 9090 2>&1)" "--port cannot be 9090: rosbridge uses that port"
+check "--port needs a port" contains "$("$FAROL" polar --port 2>&1)" "--port needs a port number"
+check "farol polar refuses unknown options" contains "$("$FAROL" polar --bogus 2>&1)" "unknown option for polar: --bogus"
+check "a POLAR_PORT that is not a port is refused" contains "$(POLAR_PORT=abc FAROL_POLAR_ROOT="$tmp/polar2" "$FAROL" polar 2>&1)" "POLAR_PORT must be a port number from 1 to 65535, not 'abc'"
+check "so is gcs.local's, by farol polar" contains "$(FAROL_POLAR_ROOT="$tmp/badpolar" "$FAROL" polar 2>&1)" "POLAR_PORT in $tmp/badpolar/gcs.local cannot be 9090"
+check "and by up --polar" contains "$(FAROL_POLAR_ROOT="$tmp/badpolar" up "$tmp/solo.yaml" --name badport --polar)" "POLAR_PORT in $tmp/badpolar/gcs.local cannot be 9090"
+check "before starting anything" eval '! session_running badport'
 missing="$(FAROL_POLAR_ROOT="$tmp/nopolar" "$FAROL" polar 2>&1)"
 check "farol polar without Polar says how to get it" contains "$missing" "git clone git@github.com:dsor-isr/polar.git $tmp/nopolar"
 check "so does up --polar, before starting anything" contains "$(FAROL_POLAR_ROOT="$tmp/nopolar" up "$tmp/solo.yaml" --name withpolar --polar)" "Polar is not in $tmp/nopolar"
 check "and no session is left behind" eval '! session_running withpolar'
 export FAROL_POLAR_ROOT="$tmp/polar"
-check "farol polar runs Polar's launcher" contains "$(timeout -s INT 2 "$FAROL" polar 2>&1)" "fake-polar port=unset"
+# farol polar until Ctrl-C. Its output goes to a file, not a pipe, so a
+# rosbridge left running cannot hold the test up.
+polar_until_ctrl_c() { timeout -s INT 3 "$FAROL" polar "$@" >"$tmp/polar.out" 2>&1; cat "$tmp/polar.out"; }
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# Stands in for a Polar or a rosbridge that already runs: listens on PORTs.
+listen() {
+    python3 -c 'import socket, sys, time
+socks = []
+for port in sys.argv[1:]:
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", int(port))); s.listen(); socks.append(s)
+time.sleep(60)' "$@" &
+    listener=$!
+    local port
+    for port; do eventually port_open "$port"; done
+}
+stop_listening() { kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null; }
+out="$(polar_until_ctrl_c)"
+check "farol polar runs Polar's launcher, on gcs.local's port" contains "$out" "fake-polar port=$polar_port"
+check "and rosbridge, in farol's environment and domain" contains "$out" "fake-ros2 launch rosbridge_server rosbridge_websocket_launch.xml domain=77"
+check "Ctrl-C stops Polar, then rosbridge" eval 'contains "$out" fake-polar-stopped && contains "$out" fake-rosbridge-stopped'
+check "--port that gcs.local would override is refused" contains "$("$FAROL" polar --port 45190 2>&1)" "gcs.local sets POLAR_PORT=$polar_port, which overrides --port 45190"
+out="$(FAROL_POLAR_ROOT="$tmp/polar2" polar_until_ctrl_c --port 45190)"
+check "--port serves Polar on that port" eval 'contains "$out" "fake-polar port=45190" && contains "$out" "http://localhost:45190"'
 out="$(up "$tmp/solo.yaml" --name withpolar --polar)"
 check "up --polar adds rosbridge and polar windows" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 rosbridge polar shell"
+check "the rosbridge window runs rosbridge's websocket launch" eventually eval 'grep -q "fake-ros2 launch rosbridge_server rosbridge_websocket_launch.xml" "$sessions/withpolar/logs/rosbridge.log"'
 check "the polar window runs Polar on its configured port" eventually eval 'grep -q "fake-polar port=$polar_port" "$sessions/withpolar/logs/polar.log"'
 check "and shows where to open it" eventually eval 'grep -q "Polar: http://localhost:$polar_port" "$sessions/withpolar/logs/polar.log"'
 "$FAROL" down --session withpolar >/dev/null
 check "down stops Polar with Ctrl-C" grep -q "fake-polar-stopped" "$sessions/withpolar/logs/polar.log"
-python3 -c 'import socket,sys,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); time.sleep(30)' "$polar_port" &
-listener=$!
-eventually eval '(exec 3<>/dev/tcp/127.0.0.1/$polar_port) 2>/dev/null'
-check "farol polar does not start a second Polar" contains "$("$FAROL" polar 2>&1)" "Polar is already running: http://localhost:$polar_port"
+
+listen "$polar_port" 9090
+check "with Polar and rosbridge running, farol polar only says where" contains "$("$FAROL" polar 2>&1)" "Polar is already running: http://localhost:$polar_port"
 out="$(up "$tmp/solo.yaml" --name withpolar --polar)"
 check "up --polar uses a running Polar" contains "$out" "Polar is already running (http://localhost:$polar_port): the session uses it."
-check "and starts only rosbridge" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 rosbridge shell"
+check "and a running rosbridge" contains "$out" "rosbridge is already running on port 9090: the session uses it."
+check "so it adds neither window" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 shell"
 "$FAROL" down --session withpolar >/dev/null
-kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null
+stop_listening
+
+listen "$polar_port"
+out="$(polar_until_ctrl_c)"
+check "with Polar running, farol polar starts only rosbridge" eval 'contains "$out" "Starting rosbridge for it" && contains "$out" "fake-ros2 launch rosbridge_server" && ! contains "$out" fake-polar'
+out="$(up "$tmp/solo.yaml" --name withpolar --polar)"
+check "and up --polar adds only a rosbridge window" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 rosbridge shell"
+"$FAROL" down --session withpolar >/dev/null
+stop_listening
+
+listen 9090
+out="$(polar_until_ctrl_c)"
+check "with rosbridge running, farol polar starts only Polar" eval 'contains "$out" "rosbridge is already running on port 9090: Polar uses it." && contains "$out" "fake-polar port=$polar_port" && ! contains "$out" fake-ros2'
+out="$(up "$tmp/solo.yaml" --name withpolar --polar)"
+check "and up --polar adds only a polar window" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 polar shell"
+"$FAROL" down --session withpolar >/dev/null
+stop_listening
+check "--rosbridge is gone: --polar replaces it" contains "$(up "$tmp/solo.yaml" --name gone --rosbridge)" "unknown option for up: --rosbridge"
 unset FAROL_POLAR_ROOT
 
 echo "== completion"
@@ -286,6 +334,7 @@ complete_words() { COMP_WORDS=("$@"); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _fa
 check "window names complete from every session" [ "$(complete_words farol stop "")" = "isaac myellow0 myellow1 myellow2 myellow5 shell " ]
 check "polar is a command" contains "$(complete_words farol pol)" "polar"
 check "--polar is an up option" contains "$(complete_words farol up --po)" "--polar"
+check "--port is a polar option" contains "$(complete_words farol polar --)" "--port"
 check "--session narrows window completion" [ "$(complete_words farol stop --session demo "")" = "isaac myellow0 myellow1 myellow2 shell " ]
 check "up completes the workspace's scenario names, not the CLI checkout's" [ "$(complete_words farol up "")" = "ws_typo " ]
 out="$(complete_words farol up "$tmp/")"

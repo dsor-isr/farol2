@@ -142,13 +142,20 @@ _farol_complete() {
                 COMPREPLY=( $(compgen -W "build shell run help" -- "$cur") )
             fi
             ;;
+        polar)
+            if [[ "$prev" == "--port" ]]; then
+                COMPREPLY=()
+            elif [[ "$cur" == -* ]]; then
+                COMPREPLY=( $(compgen -W "--port --help" -- "$cur") )
+            fi
+            ;;
         up)
             if [[ "$prev" == "--name" ]]; then
                 COMPREPLY=()
             elif [[ "$prev" == "--sim" ]]; then
                 COMPREPLY=( $(compgen -W "isaac builtin" -- "$cur") )
             elif [[ "$cur" == -* ]]; then
-                COMPREPLY=( $(compgen -W "--sim --rosbridge --polar --headless --livestream --dev --force --name --no-attach --help" -- "$cur") )
+                COMPREPLY=( $(compgen -W "--sim --polar --headless --livestream --dev --force --name --no-attach --help" -- "$cur") )
             elif [[ "$cur" == */* ]]; then
                 # A scenario given by path: folders and .yaml files.
                 compopt -o filenames 2>/dev/null
