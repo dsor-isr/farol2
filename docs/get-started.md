@@ -42,27 +42,31 @@ farol env build                   # the image with ROS 2 and the dependencies, a
 farol build                       # compile FAROL 2, in a container
 ```
 
-## 3. Get Isaac Sim
+## 3. Get Isaac Sim and Polar
 
 ```bash
 cd ~/dsor
 git clone --recurse-submodules git@github.com:dsor-isr/Farol-Isaac.git
 Farol-Isaac/tools/farol_docker.sh --build
+git clone git@github.com:dsor-isr/polar.git
 ```
 
 The build downloads Isaac Sim, about 20 GB: this is the slow step.
+[Polar](https://github.com/dsor-isr/polar) is the ground control station: a map
+in your browser.
 
 ## 4. Start the simulation
 
 ```bash
-farol up expo_3medusa --rosbridge
+farol up expo_3medusa --polar
 ```
 
 Your terminal becomes a tmux session with a window for each part: `isaac` (the
 simulator), `myellow0`, `myellow1` and `myellow2` (each vehicle's FAROL 2
-stack), `rosbridge` (the link to the map) and `shell`. Their names are listed
-along the bottom. The Isaac Sim window opens after about a minute, and then the
-vehicles start.
+stack), `rosbridge` (the link to the map), `polar` and `shell`. Their names are
+listed along the bottom. The Isaac Sim window opens after about a minute, and
+then the vehicles start. The first start also builds Polar, which takes a few
+minutes.
 
 | Keys | Action |
 | --- | --- |
@@ -74,17 +78,8 @@ takes you back.
 
 ## 5. Watch it in Polar
 
-[Polar](https://github.com/dsor-isr/polar) is the ground control station: a map
-in your browser. In a new terminal:
-
-```bash
-cd ~/dsor
-git clone git@github.com:dsor-isr/polar.git
-polar/start_gcs.sh
-```
-
-The first start builds Polar, which takes a few minutes. Then open
-<http://localhost:5180>: the three vehicles appear on the map at the Expo, live.
+Open <http://localhost:5180>: the three vehicles appear on the map at the Expo,
+live.
 
 ## 6. Steer the vehicle
 
@@ -134,14 +129,12 @@ build.
 ## 9. Stop
 
 ```bash
-farol down   # stops the vehicle, rosbridge and Isaac Sim
+farol down   # stops Polar, rosbridge, the vehicles and Isaac Sim
 ```
-
-Press `Ctrl-C` in Polar's terminal to stop Polar.
 
 ## Next steps
 
-- No NVIDIA GPU? `farol up three_medusas_cpf --rosbridge` runs three Medusas on
+- No NVIDIA GPU? `farol up three_medusas_cpf --polar` runs three Medusas on
   FAROL 2's built-in simulator, which needs no GPU.
 - [Running FAROL 2](running.md): the other scenarios, writing your own, and the
   built-in simulator.

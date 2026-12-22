@@ -21,6 +21,7 @@ does this by itself.
 farol up three_medusas_cpf            # three Medusas in the built-in simulator
 farol up expo_3medusa                 # three Medusas in Isaac Sim
 farol up expo_3medusa --sim builtin   # the same scenario in the built-in simulator
+farol up expo_3medusa --polar         # and Polar, the map, at http://localhost:5180
 ```
 
 `farol up` first checks that no other simulation runs in your ROS domain (it
