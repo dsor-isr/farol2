@@ -1,10 +1,10 @@
-"""Three CPF participants exchange gamma through DDS; /clock drives every timeout."""
+"""Three CPF participants form fleets and exchange gamma through DDS; /clock drives every timeout."""
 import math
 import time
 import unittest
 
-from farol2_cpf.msg import CpfGamma
-from farol2_cpf.srv import ChangeTopology
+from farol2_cpf.msg import CpfFleet, CpfGamma
+from farol2_cpf.srv import SetFleet
 
 from farol2_planning.msg import PathData
 
@@ -23,6 +23,7 @@ from rcl_interfaces.srv import GetParameters, SetParameters, SetParametersAtomic
 
 import rclpy
 from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 from rosgraph_msgs.msg import Clock
 
@@ -36,23 +37,18 @@ VEHICLES = ['mred0', 'myellow1', 'mblack2']
 
 @pytest.mark.launch_test
 def generate_test_description():
-    """Launch three CPF participants on a shared test fleet topic."""
+    """Launch three CPF participants, /<vehicle>/cpf, in no fleet."""
     nodes = []
-    for vehicle_id, vehicle in enumerate(VEHICLES):
+    for vehicle in VEHICLES:
         nodes.append(Node(
             package='farol2_cpf', executable=LaunchConfiguration('node_executable'),
-            namespace=f'{vehicle}/cooperative', name='cpf',
+            namespace=vehicle, name='cpf',
             parameters=[{
-                'vehicle_id': vehicle_id, 'use_sim_time': True, 'node_frequency': 20.,
+                'use_sim_time': True, 'node_frequency': 20.,
                 'gains.event_triggered.k_epsilon': .3,
                 'gains.event_triggered.c0': .0001, 'gains.event_triggered.c1': 0.,
                 'local_timeout': .3, 'peer_timeout': .8, 'max_broadcast_interval': .2,
-            }], remappings=[
-                ('network_gamma', '/cpf/test/gamma'),
-                ('path_data', f'/{vehicle}/path_following/path_data'),
-                ('vc', f'/{vehicle}/path_following/vc'),
-                ('mission_status', f'/{vehicle}/mission_status'),
-            ]))
+            }]))
     return LaunchDescription([
         DeclareLaunchArgument('node_executable'), *nodes,
         launch_testing.actions.ReadyToTest(),
@@ -63,7 +59,7 @@ class TestFleet(unittest.TestCase):
     """Exercise the complete DDS coordination and recovery workflow."""
 
     def test_three_vehicle_coordination_and_recovery(self):
-        """Coordinate three progress states and recover from stale data and clock rewind."""
+        """Form a fleet, coordinate, recover from stale data and clock rewind, change fleet."""
         rclpy.init()
         self.addCleanup(rclpy.shutdown)
         node = rclpy.create_node('cpf_test')
@@ -78,15 +74,24 @@ class TestFleet(unittest.TestCase):
                                      lambda msg, i=i: corrections[i].append(msg.data), 10)
         broadcasts = []
         node.create_subscription(CpfGamma, '/cpf/test/gamma', broadcasts.append, 100)
-        starts = [node.create_client(Trigger, f'/{v}/cooperative/start') for v in VEHICLES]
-        stops = [node.create_client(Trigger, f'/{v}/cooperative/stop') for v in VEHICLES]
-        topology = node.create_client(ChangeTopology, '/mred0/cooperative/change_topology')
-        parameter_node = '/mred0/cooperative/cpf'
+        pair_broadcasts = []
+        node.create_subscription(CpfGamma, '/cpf/pair/gamma', pair_broadcasts.append, 100)
+        fleets = {}
+        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        for vehicle in VEHICLES:
+            node.create_subscription(CpfFleet, f'/{vehicle}/cpf/fleet',
+                                     lambda msg, v=vehicle: fleets.update({v: msg}), latched)
+        starts = [node.create_client(Trigger, f'/{v}/cpf/Start') for v in VEHICLES]
+        stops = [node.create_client(Trigger, f'/{v}/cpf/Stop') for v in VEHICLES]
+        set_fleets = [node.create_client(SetFleet, f'/{v}/cpf/SetFleet') for v in VEHICLES]
+        parameter_node = '/mred0/cpf'
         set_parameters = node.create_client(SetParameters, parameter_node + '/set_parameters')
         set_atomically = node.create_client(
             SetParametersAtomically, parameter_node + '/set_parameters_atomically')
         get_parameters = node.create_client(GetParameters, parameter_node + '/get_parameters')
-        for client in [*starts, *stops, topology, set_parameters, set_atomically, get_parameters]:
+        for client in [*starts, *stops, *set_fleets, set_parameters, set_atomically,
+                       get_parameters]:
             self.assertTrue(client.wait_for_service(timeout_sec=15))
 
         def spin(duration=.04):
@@ -99,6 +104,10 @@ class TestFleet(unittest.TestCase):
             rclpy.spin_until_future_complete(node, future, timeout_sec=4)
             self.assertTrue(future.done())
             return future.result()
+
+        def fleet(i, name='test', members=VEHICLES, matrix=()):
+            return call(set_fleets[i], SetFleet.Request(
+                fleet=name, members=list(members), adjacency_matrix=list(matrix)))
 
         gamma = [0., .2, .4]
         sim_time = 1.
@@ -120,6 +129,24 @@ class TestFleet(unittest.TestCase):
         spin(.4)  # Discovery, including test publishers/subscribers.
         for _ in range(5):
             step()
+        # Every vehicle starts in no fleet, where CPF cannot start.
+        self.assertEqual({v: m.fleet for v, m in fleets.items()}, {v: '' for v in VEHICLES})
+        self.assertFalse(call(starts[0], Trigger.Request()).success)
+        # A fleet needs a valid name, unique members including the vehicle, and a matching matrix.
+        for name, members, matrix in [('2bad', VEHICLES, ()), ('bad-name', VEHICLES, ()),
+                                      ('test', VEHICLES[1:], ()), ('test', VEHICLES[:1], ()),
+                                      ('test', ['mred0', 'mred0', 'myellow1'], ()),
+                                      ('test', VEHICLES, [0, 1, 1, 0])]:
+            self.assertFalse(fleet(0, name, members, matrix).success)
+        responses = [fleet(i) for i in range(3)]
+        self.assertTrue(all(r.success for r in responses))
+        self.assertIn('member 1 of 3', responses[0].message)
+        spin(.4)  # The new fleet topic is discovered.
+        self.assertEqual(fleets['myellow1'].fleet, 'test')
+        self.assertEqual(list(fleets['myellow1'].members), VEHICLES)
+        self.assertEqual(list(fleets['myellow1'].adjacency_matrix), [0, 1, 1, 1, 0, 1, 1, 1, 0])
+        for _ in range(5):
+            step()
         self.assertFalse(any(msg.active for msg in broadcasts))  # Starts disabled.
         for client in starts[:2]:
             self.assertTrue(call(client, Trigger.Request()).success)
@@ -131,7 +158,7 @@ class TestFleet(unittest.TestCase):
             step()
         self.assertGreater(corrections[0][-1], 0.)
         self.assertLess(corrections[2][-1], 0.)
-        self.assertEqual({m.vehicle_id for m in broadcasts if m.active}, {0, 1, 2})
+        self.assertEqual({m.vehicle for m in broadcasts if m.active}, set(VEHICLES))
         self.assertTrue(all(math.isfinite(values[-1]) for values in corrections))
 
         gain_names = ['gains.event_triggered.' + name
@@ -181,24 +208,20 @@ class TestFleet(unittest.TestCase):
             step()
         self.assertLess(corrections[0][-1], 1.5 * before)  # Rejected .9 gain never applied.
 
-        # Topology and gains can also be updated together without breaking the existing service.
+        # A new topology for the same fleet and members applies while CPF runs.
         disconnected = [0] * 9
-        self.assertTrue(atomic([
-            (gain_names[0], .6), ('adjacency_matrix', disconnected)]).successful)
+        self.assertTrue(fleet(0, matrix=disconnected).success)
         for _ in range(3):
             step()
         self.assertEqual(corrections[0][-1], 0.)
-        self.assertTrue(atomic([(gain_names[0], .3)]).successful)
-
-        bad = call(topology, ChangeTopology.Request(adjacency_matrix=[0, 1, 1, 0]))
-        self.assertFalse(bad.success)
-        self.assertTrue(call(topology, ChangeTopology.Request(
-            adjacency_matrix=disconnected)).success)
-        for _ in range(3):
-            step()
-        self.assertEqual(corrections[0][-1], 0.)
-        self.assertTrue(call(topology, ChangeTopology.Request(
-            adjacency_matrix=[0, 1, 1, 1, 0, 1, 1, 1, 0])).success)
+        self.assertFalse(fleet(0, matrix=[0, 1, 1, 0]).success)
+        # Other members, another fleet, or leaving are refused while CPF runs.
+        for name, members in [('test', VEHICLES[:2]), ('other', VEHICLES), ('', ())]:
+            refused = fleet(0, name, members)
+            self.assertFalse(refused.success)
+            self.assertIn('running', refused.message)
+        self.assertEqual(fleets['mred0'].fleet, 'test')
+        self.assertTrue(fleet(0, matrix=[0, 1, 1, 1, 0, 1, 1, 1, 0]).success)
 
         for _ in range(240):
             step(integrate=True)
@@ -207,24 +230,43 @@ class TestFleet(unittest.TestCase):
         self.assertTrue(call(stops[1], Trigger.Request()).success)
         spin()
         self.assertEqual(corrections[1][-1], 0.)
-        self.assertFalse([m for m in broadcasts if m.vehicle_id == 1][-1].active)
+        self.assertFalse([m for m in broadcasts if m.vehicle == 'myellow1'][-1].active)
         # Local-data loss withdraws a participant and clears its correction.
         for _ in range(12):
             step(present=(0, 1))
         self.assertEqual(corrections[2][-1], 0.)
-        self.assertFalse([m for m in broadcasts if m.vehicle_id == 2][-1].active)
+        self.assertFalse([m for m in broadcasts if m.vehicle == 'mblack2'][-1].active)
         for _ in range(8):
             step()
-        self.assertTrue([m for m in broadcasts if m.vehicle_id == 2][-1].active)
+        self.assertTrue([m for m in broadcasts if m.vehicle == 'mblack2'][-1].active)
         # Mission exit stops CPF as well as an explicit Stop.
         missions[0].publish(Int8(data=0))
         spin(.1)
         self.assertEqual(corrections[0][-1], 0.)
-        self.assertFalse([m for m in broadcasts if m.vehicle_id == 0][-1].active)
+        self.assertFalse([m for m in broadcasts if m.vehicle == 'mred0'][-1].active)
         self.assertTrue(call(starts[0], Trigger.Request()).success)
         # Rewinding simulation time must reset predictor state, without requiring a restart.
         sim_time = .1
         for _ in range(12):
             step()
-        self.assertTrue(any(m.active and m.vehicle_id == 0 and m.header.stamp.sec < 1
+        self.assertTrue(any(m.active and m.vehicle == 'mred0' and m.header.stamp.sec < 1
                             for m in broadcasts))
+
+        # Stopped, the fleet can change: mblack2 leaves, the other two form fleet pair,
+        # which moves them to /cpf/pair/gamma.
+        for client in stops:
+            self.assertTrue(call(client, Trigger.Request()).success)
+        self.assertIn('left fleet test', fleet(2, '').message)
+        self.assertTrue(all(fleet(i, 'pair', VEHICLES[:2]).success for i in (0, 1)))
+        spin(.4)
+        self.assertEqual(fleets['mblack2'].fleet, '')
+        self.assertEqual(list(fleets['mred0'].members), VEHICLES[:2])
+        self.assertFalse(call(starts[2], Trigger.Request()).success)  # In no fleet now.
+        before = len(broadcasts)
+        for client in starts[:2]:
+            self.assertTrue(call(client, Trigger.Request()).success)
+        for _ in range(20):
+            step()
+        self.assertEqual({m.vehicle for m in pair_broadcasts if m.active}, set(VEHICLES[:2]))
+        self.assertFalse([m for m in broadcasts[before:] if m.active])
+        self.assertTrue(all(math.isfinite(values[-1]) for values in corrections))

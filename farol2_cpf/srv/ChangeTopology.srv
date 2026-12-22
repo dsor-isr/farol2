@@ -1,5 +1,0 @@
-# Row-major binary NxN matrix. A[i,j]=1 means vehicle i uses vehicle j.
-int64[] adjacency_matrix
----
-bool success
-string message

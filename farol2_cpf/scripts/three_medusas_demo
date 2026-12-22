@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Load parallel 100 m paths and start CPF/PF on the three simulated Medusas."""
+"""Put the three simulated Medusas in fleet medusas, load parallel 100 m paths, start CPF/PF."""
 import math
 import time
+
+from farol2_cpf.srv import SetFleet
 
 from farol2_interfaces.msg import NavigationState
 
@@ -17,10 +19,11 @@ from std_srvs.srv import Trigger
 
 
 VEHICLES = ('mred0', 'myellow1', 'mblack2')
+FLEET = 'medusas'
 
 
 def main():
-    """Check simulation mode, load parallel paths, and enable CPF and PF."""
+    """Check simulation mode, form the fleet, load parallel paths, and enable CPF and PF."""
     rclpy.init()
     node = rclpy.create_node('three_medusas_cpf_demo')
     states = {}
@@ -63,10 +66,14 @@ def main():
         if not all(math.isfinite(value) for value in (north, east)):
             raise RuntimeError('Navigation origin must be finite')
 
-        # Stop any previous example before replacing its paths.
+        # Stop any previous example before replacing its fleet and paths.
         for vehicle in VEHICLES:
-            call(vehicle, Trigger, 'cooperative/Stop', Trigger.Request())
+            call(vehicle, Trigger, 'cpf/Stop', Trigger.Request())
             call(vehicle, Trigger, 'path_following/Stop', Trigger.Request())
+        # Every member uses every other (an empty topology).
+        for vehicle in VEHICLES:
+            call(vehicle, SetFleet, 'cpf/SetFleet',
+                 SetFleet.Request(fleet=FLEET, members=list(VEHICLES)))
         # PF stops through mission_status; allow its asynchronous path reset to complete.
         until = time.monotonic() + .5
         while time.monotonic() < until:
@@ -82,18 +89,18 @@ def main():
             call(vehicle, ResetVT, 'path_following/ResetVT', ResetVT.Request(value=0.))
         started = True
         for vehicle in VEHICLES:
-            call(vehicle, Trigger, 'cooperative/Start', Trigger.Request())
+            call(vehicle, Trigger, 'cpf/Start', Trigger.Request())
         for vehicle in VEHICLES:
             call(vehicle, Trigger, 'path_following/Start', Trigger.Request())
         node.get_logger().info(
             'Three Medusas following parallel 100 m paths, spaced 10 m apart. '
-            'Gamma exchange: /cpf/medusas/gamma. Stop using each path_following/Stop service.')
+            f'Gamma exchange: /cpf/{FLEET}/gamma. Stop using each path_following/Stop service.')
         return 0
     except (RuntimeError, KeyboardInterrupt) as error:
         node.get_logger().error(str(error))
         if started:
             for vehicle in VEHICLES:
-                for suffix in ('cooperative/Stop', 'path_following/Stop'):
+                for suffix in ('cpf/Stop', 'path_following/Stop'):
                     try:
                         call(vehicle, Trigger, suffix, Trigger.Request())
                     except RuntimeError:

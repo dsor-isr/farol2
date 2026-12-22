@@ -1,6 +1,8 @@
-# Fleet identity is the Farol2 vehicle_id, also used as the topology row/column.
+# One fleet member's progress, exchanged on /cpf/<fleet>/gamma.
 std_msgs/Header header
-uint32 vehicle_id
+# The sender, e.g. myellow0. Each receiver finds it in its own member list and
+# ignores senders that are not in it.
+string vehicle
 float64 gamma
 float64 vd
 # False withdraws a stopped/stale vehicle from coordination immediately.

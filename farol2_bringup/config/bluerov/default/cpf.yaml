@@ -1,0 +1,12 @@
+/**/cpf:
+  ros__parameters:
+    node_frequency: 10.0
+    gains:
+      event_triggered:
+        k_epsilon: 0.01
+        c0: 0.001
+        c1: 0.01
+        alpha: 1.0
+    local_timeout: 1.0
+    peer_timeout: 3.0
+    max_broadcast_interval: 1.0

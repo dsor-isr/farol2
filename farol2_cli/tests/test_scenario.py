@@ -20,12 +20,12 @@ spec = importlib.util.spec_from_loader("farol_scenario", loader)
 scenario = importlib.util.module_from_spec(spec)
 loader.exec_module(scenario)
 
-CONFIGS = {"myellow/default": {"cpf", "sim"}, "bluerov/default": {"sim"}, "nosim/default": set()}
+CONFIGS = {"myellow/default": {"sim"}, "bluerov/default": {"sim"}, "nosim/default": set()}
 WORLDS = {"lisbon.expo", "lisbon.belem"}
 REPO = SCRIPT.parents[2]
 REPO_WORLDS = {path.stem for path in (REPO / "farol2_sim" / "worlds").glob("*.yaml")}
 REPO_CONFIGS = {
-    f"{profile.parent.name}/{profile.name}": {flag for flag in ("cpf", "sim") if (profile / f"{flag}.yaml").is_file()}
+    f"{profile.parent.name}/{profile.name}": {flag for flag in ("sim",) if (profile / f"{flag}.yaml").is_file()}
     for profile in (REPO / "farol2_bringup" / "config").glob("*/*/")}
 ISAAC_WORLDS = {"lisbon.expo", "sample.contained_calm"}
 
@@ -56,17 +56,17 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(isaac["vehicles"], [{
             "vessel": "dsor.vessels.myellow", "id": 0,
             "position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, math.pi / 2]}])
-        self.assertEqual(vehicles, [{"name": "myellow", "id": 0, "config": "default", "cpf": None,
+        self.assertEqual(vehicles, [{"name": "myellow", "id": 0, "config": "default",
                                      "position": [0.0, 0.0, 0.0], "yaw": 0.0}])
 
     def test_full_vehicle(self):
         result = scenario.parse(make(
-            [{"name": "myellow", "id": 4, "position": [10, -2, 1.5], "yaw": 90, "config": "default", "cpf": "medusas"}],
+            [{"name": "myellow", "id": 4, "position": [10, -2, 1.5], "yaw": 90, "config": "default"}],
         ), CONFIGS)
         isaac, vehicles = result["isaac_json"], result["vehicles"]
         self.assertEqual(isaac["vehicles"][0]["position"], [-2.0, 10.0, -1.5])
         self.assertEqual(isaac["vehicles"][0]["orientation"], [0.0, 0.0, 0.0])
-        self.assertEqual(vehicles[0], {"name": "myellow", "id": 4, "config": "default", "cpf": "medusas",
+        self.assertEqual(vehicles[0], {"name": "myellow", "id": 4, "config": "default",
                                        "position": [10.0, -2.0, 1.5], "yaw": 90.0})
 
     def test_waves(self):
@@ -169,8 +169,9 @@ class ErrorTests(unittest.TestCase):
         self.assertRefused(make([{"name": "nemo"}]), "no farol2 vehicle 'nemo'")
         self.assertRefused(make([{"name": "myellow", "config": "fast"}]), "myellow has: myellow/default")
 
-    def test_cpf_needs_cpf_yaml(self):
-        self.assertRefused(make([{"name": "bluerov", "cpf": "medusas"}]), "cpf needs .*bluerov/default/cpf.yaml")
+    def test_cpf_fleet_is_not_a_scenario_setting(self):
+        self.assertRefused(make([{"name": "myellow", "cpf": "medusas"}]),
+                           r"vehicles\[0\]\.cpf: CPF fleets are not set in scenarios any more: Polar assigns them")
 
 
 class MainTests(unittest.TestCase):
@@ -182,22 +183,22 @@ class MainTests(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_output_lines(self):
-        text = ("world: w\nsimulator: isaac\nvehicles:\n  - {name: myellow, cpf: medusas}\n"
+        text = ("world: w\nsimulator: isaac\nvehicles:\n  - {name: myellow}\n"
                 "  - {name: bluerov, id: 7, position: [1, -2, 0.5], yaw: 90}\n")
-        status, out, _ = self.run_main(text, "--config", "myellow/default:cpf:sim", "--config", "bluerov/default:sim")
+        status, out, _ = self.run_main(text, "--config", "myellow/default:sim", "--config", "bluerov/default:sim")
         self.assertEqual(status, 0)
         lines = out.splitlines()
         self.assertEqual(lines[:2], ["simulator isaac", "world w"])
         self.assertTrue(lines[2].startswith('isaac-json {"world": "dsor.worlds.w"'))
-        self.assertEqual(lines[3:], ["vehicle myellow 0 default medusas 0.0 0.0 0.0 0.0",
-                                     "vehicle bluerov 7 default - 1.0 -2.0 0.5 90.0"])
+        self.assertEqual(lines[3:], ["vehicle myellow 0 default 0.0 0.0 0.0 0.0",
+                                     "vehicle bluerov 7 default 1.0 -2.0 0.5 90.0"])
 
     def test_output_lines_builtin(self):
         text = "world: w\nsimulator: isaac\nbuiltin: {current: {speed: 0.5}}\nvehicles: [{name: myellow}]\n"
         status, out, _ = self.run_main(text, "--sim", "builtin", "--world", "w")
         self.assertEqual(status, 0)
         self.assertEqual(out.splitlines(), ["simulator builtin", "world w", "builtin-current 0.5 0.0",
-                                            "builtin-speedup 1.0", "vehicle myellow 0 default - 0.0 0.0 0.0 0.0"])
+                                            "builtin-speedup 1.0", "vehicle myellow 0 default 0.0 0.0 0.0 0.0"])
 
     def test_error_names_the_file(self):
         status, out, err = self.run_main("world: w\nvehicles: [\n", "--file", "broken.yaml")

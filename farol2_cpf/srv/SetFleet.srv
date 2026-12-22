@@ -1,0 +1,11 @@
+# Put this vehicle in a CPF fleet; an empty fleet leaves the current one.
+# Refused while CPF runs, except a new topology for the same fleet and members.
+string fleet
+# The fleet's vehicles in topology order, including this one, e.g. [mred0, myellow1, mblack2].
+string[] members
+# Row-major binary NxN matrix over members (A[i,j]=1: members[i] uses members[j]).
+# Empty means every member uses every other.
+int64[] adjacency_matrix
+---
+bool success
+string message

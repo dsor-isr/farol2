@@ -168,7 +168,8 @@ check "the generated JSON names Isaac's world" eval 'grep -q "\"world\": \"dsor.
 check "isaac gets --dev, --headless and the generated JSON" eventually log_has isaac "fake-isaac --dev launch --headless $sessions/demo/isaac.json"
 check "the generated JSON has the three vehicles in ENU" eval '[ "$(python3 -c "import json,sys; print([v[\"position\"] for v in json.load(open(sys.argv[1]))[\"vehicles\"]])" "$sessions/demo/isaac.json")" = "[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [-3.0, 0.0, 0.0]]" ]'
 check "each vehicle waits for /clock" eventually log_has myellow0 "Waiting for /clock"
-check "then launches its farol2 stack" eventually log_has myellow0 "fake-ros2 launch farol2_bringup start_farol2.launch.py vehicle_name:=myellow vehicle_id:=0 config_to_use:=default use_sim_time:=true cpf:=false"
+check "then launches its farol2 stack" eventually log_has myellow0 "fake-ros2 launch farol2_bringup start_farol2.launch.py vehicle_name:=myellow vehicle_id:=0 config_to_use:=default use_sim_time:=true"
+check "without CPF launch arguments: Polar assigns fleets" eval '! grep -q "cpf" "$logs/myellow0.log"'
 check "windows get the caller's ROS domain and the workspace" eventually log_has myellow0 "domain=77 root=$COLCON_ROOT"
 check "myellow0 is running" eventually state myellow0 running
 check "the crashed vehicle shows as exited" eventually state myellow2 exited
@@ -285,7 +286,7 @@ out="$(up "$tmp/pool.yaml" --sim builtin)"
 logs="$sessions/pool/logs"
 check "--sim builtin opens world, one window per vehicle, and a shell" contains "$out" "Started session pool in ROS domain 77: world myellow4 shell"
 check "the world starts by name, in the caller's domain, at the scenario's speedup" eventually log_has world "fake-ros2 launch farol2_bringup start_world.launch.py ros_domain_id:=77 world:=test.world speedup:=2.0"
-check "a vehicle joins that world with the scenario's current and its pose" eventually log_has myellow4 "fake-ros2 launch farol2_bringup start_vehicle_sim.launch.py vehicle_name:=myellow vehicle_id:=4 config_to_use:=default ros_domain_id:=77 world:=test.world current_speed:=0.3 current_angle:=45.0 initial_position:=\[1.0,-2.0,0.5\] initial_yaw:=90.0 cpf:=false"
+check "a vehicle joins that world with the scenario's current and its pose" eventually log_has myellow4 "fake-ros2 launch farol2_bringup start_vehicle_sim.launch.py vehicle_name:=myellow vehicle_id:=4 config_to_use:=default ros_domain_id:=77 world:=test.world current_speed:=0.3 current_angle:=45.0 initial_position:=\[1.0,-2.0,0.5\] initial_yaw:=90.0"
 check "no isaac.json is written" [ ! -e "$sessions/pool/isaac.json" ]
 out="$("$FAROL" down --session pool 2>&1)"
 check "down stops the vehicles before the world" eval '[ "$(grep -o "myellow4: stopped\|world: stopped" <<<"$out" | tr "\n" " ")" = "myellow4: stopped world: stopped " ]'

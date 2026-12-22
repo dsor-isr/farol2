@@ -51,6 +51,11 @@ EventTriggered::EventTriggered(const std::vector<int64_t> & matrix, uint32_t veh
   const EventTriggeredConfig & config)
 : CPFControl(matrix, vehicle_id), config_(config), vehicles_(networkSize())
 {
+  validateConfig(config);
+}
+
+void EventTriggered::validateConfig(const EventTriggeredConfig & config)
+{
   validateGains(config);
   for (const double value : {
       config.local_timeout, config.peer_timeout, config.max_broadcast_interval})

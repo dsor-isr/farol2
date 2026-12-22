@@ -14,7 +14,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 rosidl_generate_interfaces(${PROJECT_NAME}
-  "msg/CpfGamma.msg" "srv/ChangeTopology.srv" DEPENDENCIES std_msgs)
+  "msg/CpfGamma.msg" "msg/CpfFleet.msg" "srv/SetFleet.srv" DEPENDENCIES std_msgs)
 ament_export_dependencies(rosidl_default_runtime)
 
 add_library(cpf_control src/cpf_control.cpp)

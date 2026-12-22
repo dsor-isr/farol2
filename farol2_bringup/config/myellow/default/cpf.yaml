@@ -1,9 +1,6 @@
 /**/cpf:
   ros__parameters:
     node_frequency: 10.0
-    adjacency_matrix: [0, 1, 1,
-                       1, 0, 1,
-                       1, 1, 0]
     gains:
       event_triggered:
         k_epsilon: 0.01

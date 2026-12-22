@@ -50,8 +50,6 @@ def _launch(context, *args, **kwargs):
       'vehicle_id': vehicle_id,
       'config_to_use': config_to_use,
       'use_sim_time': 'true',
-      'cpf': LaunchConfiguration('cpf'),
-      'cpf_fleet': LaunchConfiguration('cpf_fleet'),
     }.items()
   )
 
@@ -88,9 +86,6 @@ def generate_launch_description():
     vehicle_name_arg,
     vehicle_id_arg,
     config_to_use_arg,
-    DeclareLaunchArgument('cpf', default_value='true',
-      description='Launch cooperative path following (initially stopped).'),
-    DeclareLaunchArgument('cpf_fleet', default_value='medusas'),
     DeclareLaunchArgument('world', default_value=DEFAULT_WORLD,
       description='World to join: farol2_sim/worlds/<world>.yaml; use the same as the world launcher.'),
     DeclareLaunchArgument('current_speed', default_value='0.0',

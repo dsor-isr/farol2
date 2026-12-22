@@ -9,20 +9,20 @@ container that runs this only sees the workspace). Output, one item per line:
     isaac-json <the Isaac scenario JSON, on one line>      (isaac only)
     builtin-current <speed> <angle>                        (builtin only)
     builtin-speedup <speedup>                              (builtin only)
-    vehicle <name> <id> <config> <cpf fleet, or -> <north> <east> <down> <yaw>
+    vehicle <name> <id> <config> <north> <east> <down> <yaw>
 
 Usage:
     farol-scenario [--file LABEL] [--sim SIMULATOR]
                    [--world NAME ...] [--isaac-world NAME ...]
-                   [--config VEHICLE/PROFILE[:cpf][:sim] ...] < scenario.yaml
+                   [--config VEHICLE/PROFILE[:sim] ...] < scenario.yaml
 
 --file only names the scenario in error messages. --sim runs the scenario in
 another simulator than its own. Each --world is a built-in simulator world
 (farol2_sim/worlds/NAME.yaml), each --isaac-world an Isaac Sim world
 (dsor.worlds.NAME), and each --config a farol2 configuration
-(farol2_bringup/config/VEHICLE/PROFILE), with :cpf when it has a cpf.yaml and
-:sim when it has a sim.yaml; the scenario is checked against them. Without
-any of one kind, that kind is not checked.
+(farol2_bringup/config/VEHICLE/PROFILE), with :sim when it has a sim.yaml;
+the scenario is checked against them. Without any of one kind, that kind is
+not checked.
 
 Scenario format (NED metres and degrees, like the rest of farol2):
 
@@ -39,9 +39,9 @@ Scenario format (NED metres and degrees, like the rest of farol2):
         position: [0, 0, 0]            # optional, NED (north, east, down) metres from the world's zero
         yaw: 90                        # optional, degrees clockwise from north
         config: default                # optional, farol2_bringup/config/<name>/<config>
-        cpf: medusas                   # optional, cooperative path following fleet
 
-World coordinates (geodetic origin) belong to the world, not the scenario.
+World coordinates (geodetic origin) belong to the world, not the scenario, and
+CPF fleets to the mission: Polar assigns them (the CPF node's SetFleet service).
 Sections for the other simulator are checked too, so a typo never waits.
 """
 
@@ -59,7 +59,7 @@ BUILTIN_KEYS = ("current", "speedup")
 CURRENT_KEYS = ("speed", "angle")
 WORLD = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$")
 ISAAC_WORLD_PREFIX = "dsor.worlds."
-VEHICLE_KEYS = ("name", "id", "position", "yaw", "config", "cpf")
+VEHICLE_KEYS = ("name", "id", "position", "yaw", "config")
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 ISAAC_VESSEL_PREFIX = "dsor.vessels."
 
@@ -107,7 +107,7 @@ def yaw_ned_to_enu(yaw_deg):
 def parse(data, configs=None, simulator=None, worlds=None, isaac_worlds=None):
     """Check a loaded scenario and return what farol up runs.
 
-    configs maps "vehicle/profile" to its set of flags ("cpf", "sim"); worlds
+    configs maps "vehicle/profile" to its set of flags ("sim"); worlds
     and isaac_worlds list the built-in and Isaac Sim worlds. None skips those
     checks. simulator overrides the scenario's own. Returns a dict with
     simulator, world, isaac_json (isaac), current and speedup (builtin) and
@@ -167,6 +167,9 @@ def parse(data, configs=None, simulator=None, worlds=None, isaac_worlds=None):
     vehicles, isaac_vehicles, used = [], [], {}
     for index, vehicle in enumerate(vehicles_in):
         where = f"vehicles[{index}]"
+        if isinstance(vehicle, dict) and "cpf" in vehicle:
+            raise ScenarioError(f"{where}.cpf: CPF fleets are not set in scenarios any more: "
+                                "Polar assigns them with each mission")
         _check_keys(where, vehicle, VEHICLE_KEYS)
         if "name" not in vehicle:
             raise ScenarioError(f"{where} needs a name, e.g. name: myellow")
@@ -188,9 +191,6 @@ def parse(data, configs=None, simulator=None, worlds=None, isaac_worlds=None):
             raise ScenarioError(f"{where}.yaw must be a number of degrees, got {yaw!r}")
 
         config = _name(f"{where}.config", vehicle.get("config", "default"))
-        cpf = vehicle.get("cpf")
-        if cpf is not None:
-            cpf = _name(f"{where}.cpf", cpf)
 
         if configs is not None:
             key = f"{name}/{config}"
@@ -199,13 +199,11 @@ def parse(data, configs=None, simulator=None, worlds=None, isaac_worlds=None):
                 hint = f"; {name} has: {', '.join(available)}" if available else \
                     f"; no farol2 vehicle {name!r} (farol2_bringup/config/{name})"
                 raise ScenarioError(f"{where}: no farol2 configuration {key}{hint}")
-            if cpf is not None and "cpf" not in configs[key]:
-                raise ScenarioError(f"{where}: cpf needs farol2_bringup/config/{key}/cpf.yaml, which does not exist")
             if simulator == "builtin" and "sim" not in configs.get(f"{name}/default", ()):
                 raise ScenarioError(f"{where}: the built-in simulator needs farol2_bringup/config/{name}/default/sim.yaml, "
                                     "which does not exist")
 
-        vehicles.append({"name": name, "id": vehicle_id, "config": config, "cpf": cpf,
+        vehicles.append({"name": name, "id": vehicle_id, "config": config,
                          "position": [float(v) + 0.0 for v in position], "yaw": float(yaw) + 0.0})
         isaac_vehicles.append({
             "vessel": ISAAC_VESSEL_PREFIX + name,
@@ -270,7 +268,7 @@ def main(argv):
         print("builtin-current", *(repr(v) for v in result["current"]))
         print("builtin-speedup", repr(result["speedup"]))
     for vehicle in result["vehicles"]:
-        print("vehicle", vehicle["name"], vehicle["id"], vehicle["config"], vehicle["cpf"] or "-",
+        print("vehicle", vehicle["name"], vehicle["id"], vehicle["config"],
               *(repr(v) for v in vehicle["position"]), repr(vehicle["yaw"]))
     return 0
 

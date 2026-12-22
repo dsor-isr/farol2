@@ -388,13 +388,12 @@ render_scenario() {
     local file="$1" dir="$2" root="$3" sim="$4"
 
     # What the scenario is checked against: the workspace's farol2
-    # configurations (with :cpf and :sim when they have those files) and
+    # configurations (with :sim when they have a sim.yaml) and
     # built-in worlds.
     local check_args=() profile key
     for profile in "$BRINGUP_DIR"/config/*/*/; do
         profile="${profile%/}"
         key="${profile#"$BRINGUP_DIR/config/"}"
-        [[ -f "$profile/cpf.yaml" ]] && key+=":cpf"
         [[ -f "$profile/sim.yaml" ]] && key+=":sim"
         check_args+=(--config "$key")
     done
@@ -463,9 +462,9 @@ render_scenario() {
             "ros_domain_id:=$domain" "world:=$world" "speedup:=$speedup")"
     fi
 
-    local vehicle_name vehicle_id config cpf north east down yaw window launch script
+    local vehicle_name vehicle_id config north east down yaw window launch script
     for line in "${vehicles[@]}"; do
-        IFS=' ' read -r vehicle_name vehicle_id config cpf north east down yaw <<<"$line"
+        IFS=' ' read -r vehicle_name vehicle_id config north east down yaw <<<"$line"
         window="$vehicle_name$vehicle_id"
         vehicle_windows+=("$window")
         if [[ "$simulator" == isaac ]]; then
@@ -478,11 +477,6 @@ render_scenario() {
                 "config_to_use:=$config" "ros_domain_id:=$domain" "world:=$world"
                 "current_speed:=$current_speed" "current_angle:=$current_angle"
                 "initial_position:=[$north,$east,$down]" "initial_yaw:=$yaw")
-        fi
-        if [[ "$cpf" == - ]]; then
-            launch+=(cpf:=false)
-        else
-            launch+=(cpf:=true "cpf_fleet:=$cpf")
         fi
         # Isaac Sim takes about a minute to boot: start once its clock runs.
         script="echo 'Waiting for /clock from the simulator...'

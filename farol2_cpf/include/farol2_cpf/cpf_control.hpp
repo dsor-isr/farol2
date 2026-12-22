@@ -8,7 +8,8 @@
 namespace farol2_cpf
 {
 
-// IDs are zero-based adjacency-matrix row/column indices, as in the ROS1 controller.
+// IDs are zero-based adjacency-matrix row/column indices, as in the ROS1 controller:
+// a vehicle's place in its fleet's member list, not its FAROL vehicle ID.
 class CPFControl
 {
 public:
@@ -55,6 +56,8 @@ public:
   EventTriggered(const std::vector<int64_t> & adjacency_matrix, uint32_t vehicle_id,
     const EventTriggeredConfig & config);
   static void validateGains(const EventTriggeredGains & gains);
+  // Gains, timeouts and broadcast interval; the constructor checks them too.
+  static void validateConfig(const EventTriggeredConfig & config);
   // Gain updates preserve samples, topology, and all event-trigger history.
   void updateGains(const EventTriggeredGains & gains);
   EventTriggeredGains gains() const {return config_;}

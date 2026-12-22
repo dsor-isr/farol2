@@ -1,21 +1,13 @@
 # Reference template: copy settings to farol2_bringup/config/<vehicle>/default/cpf.yaml.
-# This package file is not loaded automatically. Values illustrate IDs 0, 1, 2;
-# choose gains and timeouts for the mission's path scaling and communication.
+# This package file is not loaded automatically. Choose gains and timeouts for
+# the mission's path scaling and communication. The fleet, its members and
+# their topology are not set here: SetFleet sets them at runtime (Polar does).
 /**/cpf:
   ros__parameters:
-    # Supplied by bringup after YAML. The ID selects a matrix row/column;
-    # use a unique nonnegative ID smaller than the matrix dimension.
-    # vehicle_id: 0
-    # use_sim_time: false  # Use /clock when true; all CPF timing uses ROS time.
+    # use_sim_time: false  # Supplied by bringup; use /clock when true.
 
     # Control/event checks [Hz], finite and in (0, 1000]. Startup only.
     node_frequency: 10.0
-    # Binary N x N matrix, N >= 2, flattened row-major, with zero diagonal.
-    # A[i,j]=1 means vehicle i uses j. Directed links are allowed.
-    # Can change live, but N must remain the same.
-    adjacency_matrix: [0, 1, 1,
-                       1, 0, 1,
-                       1, 1, 0]
     gains:
       event_triggered:
         # All gains are finite, nonnegative doubles and can change live.
