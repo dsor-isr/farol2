@@ -243,11 +243,49 @@ eventually eval '(exec 3<>/dev/tcp/127.0.0.1/9090) 2>/dev/null'
 check "--rosbridge is refused while port 9090 is in use" contains "$(up "$tmp/solo.yaml" --name bridge --rosbridge)" "port 9090 is in use"
 kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null
 
+echo "== Polar"
+# A fake Polar checkout whose launcher prints its port and runs until Ctrl-C,
+# on a port of its own, so a real Polar on 5180 does not matter.
+polar_port=45183
+mkdir -p "$tmp/polar"
+printf 'POLAR_PORT="%s"  # test port\n' "$polar_port" >"$tmp/polar/gcs.local"
+cat >"$tmp/polar/start_gcs.sh" <<'FAKE'
+#!/bin/bash
+echo "fake-polar port=${POLAR_PORT:-unset}"
+trap 'echo fake-polar-stopped; exit 0' INT TERM
+while :; do sleep 0.2; done
+FAKE
+chmod +x "$tmp/polar/start_gcs.sh"
+missing="$(FAROL_POLAR_ROOT="$tmp/nopolar" "$FAROL" polar 2>&1)"
+check "farol polar without Polar says how to get it" contains "$missing" "git clone git@github.com:dsor-isr/polar.git $tmp/nopolar"
+check "so does up --polar, before starting anything" contains "$(FAROL_POLAR_ROOT="$tmp/nopolar" up "$tmp/solo.yaml" --name withpolar --polar)" "Polar is not in $tmp/nopolar"
+check "and no session is left behind" eval '! session_running withpolar'
+export FAROL_POLAR_ROOT="$tmp/polar"
+check "farol polar runs Polar's launcher" contains "$(timeout -s INT 2 "$FAROL" polar 2>&1)" "fake-polar port=unset"
+out="$(up "$tmp/solo.yaml" --name withpolar --polar)"
+check "up --polar adds rosbridge and polar windows" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 rosbridge polar shell"
+check "the polar window runs Polar on its configured port" eventually eval 'grep -q "fake-polar port=$polar_port" "$sessions/withpolar/logs/polar.log"'
+check "and shows where to open it" eventually eval 'grep -q "Polar: http://localhost:$polar_port" "$sessions/withpolar/logs/polar.log"'
+"$FAROL" down --session withpolar >/dev/null
+check "down stops Polar with Ctrl-C" grep -q "fake-polar-stopped" "$sessions/withpolar/logs/polar.log"
+python3 -c 'import socket,sys,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); time.sleep(30)' "$polar_port" &
+listener=$!
+eventually eval '(exec 3<>/dev/tcp/127.0.0.1/$polar_port) 2>/dev/null'
+check "farol polar does not start a second Polar" contains "$("$FAROL" polar 2>&1)" "Polar is already running: http://localhost:$polar_port"
+out="$(up "$tmp/solo.yaml" --name withpolar --polar)"
+check "up --polar uses a running Polar" contains "$out" "Polar is already running (http://localhost:$polar_port): the session uses it."
+check "and starts only rosbridge" contains "$out" "Started session withpolar in ROS domain 77: isaac myellow5 rosbridge shell"
+"$FAROL" down --session withpolar >/dev/null
+kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null
+unset FAROL_POLAR_ROOT
+
 echo "== completion"
 # shellcheck source=../completion/farol.bash
 source "$CLI_DIR/completion/farol.bash"
 complete_words() { COMP_WORDS=("$@"); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _farol_complete; printf '%s ' "${COMPREPLY[@]}"; }
 check "window names complete from every session" [ "$(complete_words farol stop "")" = "isaac myellow0 myellow1 myellow2 myellow5 shell " ]
+check "polar is a command" contains "$(complete_words farol pol)" "polar"
+check "--polar is an up option" contains "$(complete_words farol up --po)" "--polar"
 check "--session narrows window completion" [ "$(complete_words farol stop --session demo "")" = "isaac myellow0 myellow1 myellow2 shell " ]
 check "up completes the workspace's scenario names, not the CLI checkout's" [ "$(complete_words farol up "")" = "ws_typo " ]
 out="$(complete_words farol up "$tmp/")"

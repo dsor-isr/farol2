@@ -32,6 +32,7 @@ See [shell setup](docs/shell-integration.md) for installation and completion.
 | `FAROL_ENV` | Where commands run: `native` (default) or `docker`. |
 | `FAROL_ENV_IMAGE` | Container image for `FAROL_ENV=docker`; default `farol2-env:jazzy`. |
 | `FAROL_ISAAC_ROOT` | The Farol-Isaac checkout, needed by `farol up`. |
+| `FAROL_POLAR_ROOT` | The Polar checkout, for `farol polar` and `farol up --polar`; default `~/dsor/polar`. |
 | `FAROL_SESSION` | The session that `status`, `restart` and the other session commands act on when several run. |
 | `FAROL_STOP_TIMEOUT` | Seconds `farol stop` waits after Ctrl-C before SIGTERM; default 15. |
 | `ROS_DOMAIN_ID` | The ROS domain of everything farol runs. When unset, farol picks one from 1 to 100 for your user and machine, and the shell integration sets it in every terminal. |
@@ -54,6 +55,7 @@ Use the following commands; the CLI exposes no direct topics or services.
 | `ws` | Choose the workspace every terminal uses, list workspaces, or inspect workspace paths. |
 | `env` | Build the container image, or open a shell or run a command in the `FAROL_ENV` environment. |
 | `up`, `status`, `attach`, `logs`, `stop`, `start`, `restart`, `down` | Start a scenario (Isaac Sim and each vehicle's stack) and control its windows. |
+| `polar` | Start Polar, the ground control station. |
 | `cd`, `pkg` | Find source/installed paths and navigate with shell integration. |
 | `drivers` | List or change driver-package visibility to colcon. |
 | `bag` | Inspect, play, list topics, or crop a ROS 2 bag. |

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# farol polar: start Polar, the ground control station, from its checkout.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=farol-common
+source "$SCRIPT_DIR/farol-common"
+
+print_help() {
+    cat <<'HELP'
+Usage: farol polar
+
+Start Polar, the ground control station, in Docker; Ctrl-C stops it. Then open
+http://localhost:5180 (or POLAR_PORT from Polar's gcs.local). The first start
+builds Polar, which takes a few minutes.
+
+Polar is found in FAROL_POLAR_ROOT, by default ~/dsor/polar. It reaches ROS
+through rosbridge on port 9090: start the simulation with
+farol up SCENARIO --rosbridge, or use farol up SCENARIO --polar, which starts
+rosbridge and Polar in the session. If Polar already runs, this says where.
+HELP
+}
+
+case "${1:-}" in
+    -h|--help|help) print_help; exit 0 ;;
+    "") ;;
+    *) farol_die "polar takes no arguments (see farol polar --help)" ;;
+esac
+
+root="$(farol_polar_root_or_die)"
+port="$(farol_polar_port "$root")"
+if farol_port_open "$port"; then
+    printf 'Polar is already running: http://localhost:%s\n' "$port"
+    exit 0
+fi
+if ! farol_port_open 9090; then
+    printf 'farol: no rosbridge on port 9090 yet: Polar shows no vehicles until one runs (farol up SCENARIO --rosbridge)\n' >&2
+fi
+printf 'Starting Polar from %s: http://localhost:%s (Ctrl-C stops it)\n' "$root" "$port"
+exec "$root/start_gcs.sh"

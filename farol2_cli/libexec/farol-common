@@ -103,3 +103,32 @@ farol_default_domain() {
     done
     REPLY=$((hash % 100 + 1))
 }
+
+# Polar, the ground control station: its checkout is FAROL_POLAR_ROOT, or
+# ~/dsor/polar. Prints it, or dies with how to get Polar.
+farol_polar_root_or_die() {
+    local root="${FAROL_POLAR_ROOT:-$HOME/dsor/polar}"
+    if [[ ! -x "$root/start_gcs.sh" ]]; then
+        farol_die "Polar is not in $root. Get it with:
+  git clone git@github.com:dsor-isr/polar.git $root
+or set FAROL_POLAR_ROOT to your Polar checkout"
+    fi
+    printf '%s\n' "$root"
+}
+
+# Polar's port, as its launcher sees it: POLAR_PORT from its gcs.local, else
+# from the environment, else 5180. $1 is Polar's checkout.
+farol_polar_port() {
+    local port=""
+    if [[ -f "$1/gcs.local" ]]; then
+        port="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?POLAR_PORT=//p' "$1/gcs.local" | tail -n 1)"
+        port="${port%%#*}"
+        port="${port//[\"\' ]/}"
+    fi
+    printf '%s\n' "${port:-${POLAR_PORT:-5180}}"
+}
+
+# True if something listens on 127.0.0.1:$1.
+farol_port_open() {
+    (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}

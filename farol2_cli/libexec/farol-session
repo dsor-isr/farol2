@@ -35,7 +35,7 @@ print_help() {
     cat <<'EOF'
 Usage:
   farol up SCENARIO [--sim isaac|builtin] [--name NAME] [--no-attach]
-          [--rosbridge] [--headless|--livestream] [--dev] [--force]
+          [--rosbridge] [--polar] [--headless|--livestream] [--dev] [--force]
                                               Start the simulator and every vehicle's stack
   farol status                                Show each window: running or exited
   farol attach [WINDOW]                       Open the session (Ctrl-b d to leave it)
@@ -58,7 +58,9 @@ FAROL_ENV environment) and a shell, all in the ROS domain farol uses:
 ROS_DOMAIN_ID, or else one picked for your user and machine (1 to 100). up
 first checks that no other simulation runs in that domain, and refuses to
 start if one does; --force starts anyway.
---rosbridge adds a rosbridge window (port 9090), for Polar. The
+--rosbridge adds a rosbridge window (port 9090), for Polar; --polar adds it
+and a polar window that runs Polar (FAROL_POLAR_ROOT, default ~/dsor/polar),
+unless Polar already runs. The
 session is named after the scenario unless --name. The workspace must be
 built first (farol build): up never compiles. Isaac Sim opens a window on
 the desktop unless --headless or --livestream; --dev runs Farol-Isaac's own
@@ -282,7 +284,8 @@ exit "$status"
 '
 
 cmd_up() {
-    local input="" name="" sim="" attach=true rosbridge=false force=false
+    local input="" name="" sim="" attach=true rosbridge=false polar=false force=false
+    local polar_root="" polar_port=""
     local isaac_docker_args=() isaac_launch_args=()
     while (($#)); do
         case "$1" in
@@ -290,6 +293,7 @@ cmd_up() {
             --sim) shift; sim="${1:-}"; [[ -n "$sim" ]] || farol_die "--sim needs isaac or builtin" ;;
             --no-attach) attach=false ;;
             --rosbridge) rosbridge=true ;;
+            --polar) polar=true; rosbridge=true ;;
             --headless|--livestream) isaac_launch_args+=("$1") ;;
             --dev) isaac_docker_args+=(--dev) ;;
             --force) force=true ;;
@@ -334,6 +338,15 @@ cmd_up() {
     if [[ ! -f "$root/install/setup.bash" ]] ||
         [[ ! -d "$root/install/farol2_bringup" && ! -d "$root/install/share/farol2_bringup" ]]; then
         farol_die "farol2 is not built in $root yet; build it first with: farol build"
+    fi
+    # Polar runs once per machine: a running one is used, not started again.
+    if [[ "$polar" == true ]]; then
+        polar_root="$(farol_polar_root_or_die)"
+        polar_port="$(farol_polar_port "$polar_root")"
+        if farol_port_open "$polar_port"; then
+            printf 'Polar is already running (http://localhost:%s): the session uses it.\n' "$polar_port"
+            polar=false
+        fi
     fi
     # Only one rosbridge can listen on its port, and Polar's own launcher
     # starts one too.
@@ -381,8 +394,9 @@ check_domain() {
 
 # Reads a scenario and fills window_names and window_commands: the
 # simulator (isaac, or world for the built-in one), one window per vehicle,
-# rosbridge if asked, and shell. For Isaac Sim it writes DIR/isaac.json.
-# Uses rosbridge, isaac_docker_args and isaac_launch_args from cmd_up, and
+# rosbridge and polar if asked, and shell. For Isaac Sim it writes
+# DIR/isaac.json. Uses rosbridge, polar, polar_root, polar_port,
+# isaac_docker_args and isaac_launch_args from cmd_up, and
 # fills vehicle_windows with the vehicles' window names (their namespaces).
 render_scenario() {
     local file="$1" dir="$2" root="$3" sim="$4"
@@ -493,6 +507,13 @@ exec $(quote "${launch[@]}")"
 exec ros2 launch rosbridge_server rosbridge_websocket_launch.xml"
         add_window rosbridge "$(quote "$CLI_BIN" env run \
             --name "${PREFIX}${session}-rosbridge" -- bash -c "$script")"
+    fi
+    # Polar runs in its own Docker container, started from the host.
+    if [[ "$polar" == true ]]; then
+        # A window has no terminal for Docker Compose's keyboard menu.
+        add_window polar "export POLAR_PORT=$(quote "$polar_port") COMPOSE_MENU=false
+echo $(quote "Polar: http://localhost:$polar_port (its first start builds it, which takes a few minutes)")
+exec $(quote "$polar_root/start_gcs.sh")"
     fi
     add_window shell "$(quote "$CLI_BIN" env shell)"
 }

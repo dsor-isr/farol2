@@ -123,11 +123,13 @@ farol down
 | `farol start WINDOW...` | Run a stopped window's command again. |
 | `farol restart WINDOW...` | `stop`, then `start`. |
 | `farol down` | Stop every window, vehicles before Isaac Sim, and end the session. |
+| `farol polar` | Start [Polar](https://github.com/dsor-isr/polar), the ground control station, in the foreground; Ctrl-C stops it. If Polar already runs, print its address instead. |
 
 | `up` option | Meaning |
 | --- | --- |
 | `--sim isaac\|builtin` | Run in this simulator instead of the scenario's own. |
 | `--rosbridge` | Also run rosbridge (port 9090) in a `rosbridge` window, for [Polar](https://github.com/dsor-isr/polar). |
+| `--polar` | Also run rosbridge and Polar, in `rosbridge` and `polar` windows; a Polar that already runs is used instead. |
 | `--headless` | No Isaac Sim window. |
 | `--livestream` | Stream Isaac Sim instead of opening a window; see Farol-Isaac's [streaming guide](https://github.com/dsor-isr/Farol-Isaac/blob/main/docs/Usage/02-Headless-And-Streaming.md). |
 | `--dev` | Run Farol-Isaac's checked-out `modules/` instead of those in its image. |
@@ -146,6 +148,9 @@ farol down
   to start if nodes use `/clock` (another simulation) or already run in the
   scenario's vehicle namespaces. `--force` skips this check. In a container, each window's process
   is named `farol-<session>-<window>`.
+- Polar is found in `FAROL_POLAR_ROOT`, by default `~/dsor/polar`. It runs in
+  Docker on the host, on port 5180 or `POLAR_PORT` from its `gcs.local`, and
+  reaches ROS through rosbridge on port 9090.
 - `stop` sends Ctrl-C (and Ctrl-D, which closes a shell), waits
   `FAROL_STOP_TIMEOUT` seconds (default 15), then sends SIGTERM and SIGKILL.
 - The other commands act on the only running session; with several, choose one

@@ -19,6 +19,7 @@ _farol() {
     'start:start a stopped window'
     'restart:restart a window'
     'down:stop every window and end the session'
+    'polar:start Polar, the ground control station'
     'env:container environment'
     'drivers:driver package profiles'
     'kill:process cleanup'
@@ -49,7 +50,7 @@ _farol() {
         return
       fi
       if [[ "$PREFIX" == -* ]]; then
-        compadd -- --sim --rosbridge --headless --livestream --dev --force --name --no-attach --help
+        compadd -- --sim --rosbridge --polar --headless --livestream --dev --force --name --no-attach --help
         return
       fi
       # The scenarios of the workspace in use, as farol up finds them.

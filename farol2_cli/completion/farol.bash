@@ -105,7 +105,7 @@ _farol_complete() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
     if (( COMP_CWORD == 1 )); then
-        COMPREPLY=( $(compgen -W "build clean source cd pkg bag bridge serial up status attach logs stop start restart down env drivers kill ws help" -- "$cur") )
+        COMPREPLY=( $(compgen -W "build clean source cd pkg bag bridge serial up status attach logs stop start restart down polar env drivers kill ws help" -- "$cur") )
         return 0
     fi
 
@@ -148,7 +148,7 @@ _farol_complete() {
             elif [[ "$prev" == "--sim" ]]; then
                 COMPREPLY=( $(compgen -W "isaac builtin" -- "$cur") )
             elif [[ "$cur" == -* ]]; then
-                COMPREPLY=( $(compgen -W "--sim --rosbridge --headless --livestream --dev --force --name --no-attach --help" -- "$cur") )
+                COMPREPLY=( $(compgen -W "--sim --rosbridge --polar --headless --livestream --dev --force --name --no-attach --help" -- "$cur") )
             elif [[ "$cur" == */* ]]; then
                 # A scenario given by path: folders and .yaml files.
                 compopt -o filenames 2>/dev/null
