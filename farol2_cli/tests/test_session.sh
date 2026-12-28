@@ -129,6 +129,8 @@ log_count_is() { [[ "$(log_count "$1" "$2")" == "$3" ]]; }
 log_has() { grep -q -- "$2" "$logs/$1.log" 2>/dev/null; }
 on_screen() { tmux -L "$FAROL_TMUX_SOCKET" capture-pane -p -t "=farol-demo:=$1" | grep -q -- "$2"; }
 session_running() { tmux -L "$FAROL_TMUX_SOCKET" has-session -t "=farol-$1" 2>/dev/null; }
+type_in() { tmux -L "$FAROL_TMUX_SOCKET" send-keys -t "=farol-$1" "$2" Enter; }
+gone() { eventually eval "! session_running $1" || eventually eval "! session_running $1" || eventually eval "! session_running $1"; }
 up() { "$FAROL" up "$@" --no-attach 2>&1; }
 
 echo "== refused before anything starts"
@@ -361,6 +363,10 @@ check "a new run keeps the previous logs in logs.prev" [ -f "$logs.prev/myellow0
 check "the session folder holds only isaac.json, logs and status" [ "$(cd "$sessions/demo" && echo *)" = "isaac.json logs logs.prev status" ]
 "$FAROL" down >/dev/null
 
+up "$tmp/demo.yaml" >/dev/null
+type_in demo:=shell "$FAROL down"
+check "down also works when typed in the session's own shell" gone demo
+
 echo "== real vehicle"
 real() { FAROL_THROTTLE_SECONDS=2 "$FAROL" up --real "$@" --no-attach 2>&1; }
 export ROSDATA_DIR="$tmp/bags"
@@ -395,6 +401,11 @@ check "nor restart" eval '! "$FAROL" restart drivers >/dev/null 2>&1 && state dr
 check "the stack restarts alone" eventually log_count_is stack hello-ok 2
 out="$("$FAROL" down 2>&1)"
 check "down stops the stack, waits for zero throttle, then stops the drivers and the bags" eval '[ "$(grep -oE "^(stack|drivers|bags): stopped|^Waiting" <<<"$out" | tr "\n" " ")" = "stack: stopped Waiting drivers: stopped bags: stopped " ]'
+real magicelectric >/dev/null
+eventually state drivers running
+type_in magicelectric0:=shell "FAROL_THROTTLE_SECONDS=2 $FAROL down"
+check "down also works when typed in the session's own shell" gone magicelectric0
+check "and stops the drivers and the bags properly" eval '! grep -L "exited" "$sessions"/magicelectric0/logs/{stack,drivers,bags}.log | grep -q .'
 unset FAROL_THROTTLE_SECONDS ROSDATA_DIR
 
 echo "== built-in simulator"

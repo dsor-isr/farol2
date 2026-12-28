@@ -722,9 +722,19 @@ cmd_logs() {
     exec tail -n "$lines" -- "$log"
 }
 
+# The window of this session that farol itself was typed in, if any.
+own_window() {
+    [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] || return 0
+    # Pane ids are only unique within one tmux server.
+    [[ "$(tmx display-message -p '#{socket_path}' 2>/dev/null)" == "${TMUX%%,*}" ]] || return 0
+    tmx list-panes -s -t "$(target_session)" -F '#{pane_id} #{window_name}' 2>/dev/null |
+        awk -v pane="$TMUX_PANE" '$1 == pane { print $2 }'
+}
+
 cmd_down() {
-    local dir windows=()
+    local dir window own windows=()
     dir="$(session_dir)"
+    own="$(own_window)"
     # Reverse order: processes started later (vehicles) stop before the
     # ones they depend on (simulator).
     if is_real_session; then
@@ -732,13 +742,17 @@ cmd_down() {
         stop_windows stack
         wait_for_zero_throttle
         stop_windows drivers
-        stop_windows bags shell
+        windows=(bags shell)
     else
         mapfile -t windows < <(session_windows | tac)
-        stop_windows "${windows[@]}"
     fi
-    tmx kill-session -t "$(target_session)"
+    # Ctrl-C in its own window would stop farol; kill-session closes that one.
+    for window in "${!windows[@]}"; do
+        [[ -z "$own" || "${windows[window]}" != "$own" ]] || unset "windows[window]"
+    done
+    stop_windows "${windows[@]}"
     printf 'Session %s ended. Logs: %s/logs/\n' "$session" "$dir"
+    tmx kill-session -t "$(target_session)"
 }
 
 # --session may appear anywhere after the command.
