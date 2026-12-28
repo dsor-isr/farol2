@@ -116,6 +116,7 @@ farol down
 | Command | Behaviour |
 | --- | --- |
 | `farol up SCENARIO` | Start the session and open it. `SCENARIO` is a name from `farol2_bringup/scenarios/` in the workspace in use, or a `.yaml` path. |
+| `farol up --real VEHICLE` | On a [real vehicle](#real-vehicles): start its drivers, its stack and a bag. |
 | `farol status` | Show the session's ROS domain, and each window as `running`, or `exited` with its exit status. |
 | `farol attach [WINDOW]` | Open the session, at `WINDOW` if given. Ctrl-b n / p switch windows; Ctrl-b d leaves it running. |
 | `farol logs [WINDOW] [-f] [-n LINES]` | Show the last 200 (or `LINES`) lines of a window's output; `-f` follows it. Without `WINDOW`, list the logs. |
@@ -157,6 +158,36 @@ farol down
 - `<workspace>/.farol/sessions/<name>/` holds the `isaac.json` generated from the
   scenario and each window's log. Logs survive restarts and `down`; the next `up`
   moves them to `logs.prev/`. `logs --session NAME` reads an ended session's logs.
+
+### Real vehicles
+
+Run on the vehicle's own computer:
+
+```sh
+farol up --real magicelectric
+```
+
+The session `magicelectric0` has the windows `drivers`
+(`<vehicle>_drivers.launch.py` from `farol2_drivers_bringup`), `stack`
+(`start_farol2.launch.py`), `bags` (every topic, in `ROSDATA_DIR`, by default
+`~/dsor/ROSData`) and `shell`. It keeps running when the SSH connection drops;
+`farol attach` opens it again.
+
+| Option | Meaning |
+| --- | --- |
+| `--id N` | Vehicle ID; default 0. |
+| `--config NAME` | Folder in `farol2_bringup/config/<vehicle>/`; default `default`. |
+| `--name`, `--no-attach`, `--force` | As above. |
+
+- It needs the drivers built (`farol drivers set <vehicle>`, then `farol build`)
+  and `FAROL_ENV=native`: a container has no access to the vehicle's devices.
+- The vehicle and the ground station must use the same ROS domain, so `up --real`
+  refuses the one farol picks per machine. Set one in `~/.bashrc` on the vehicle,
+  above the `install.sh` lines. 101 never clashes with a simulation's.
+- `down` stops the stack, waits 11 s (`FAROL_THROTTLE_SECONDS`) while the thruster
+  driver brings the throttle to zero, then stops the drivers and last the bags.
+  `stop drivers` and `restart drivers` wait the same way, and refuse while the
+  stack runs. Ctrl-C in the `drivers` window has no such protection.
 
 ## Navigation and package paths
 

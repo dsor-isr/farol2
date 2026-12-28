@@ -361,6 +361,42 @@ check "a new run keeps the previous logs in logs.prev" [ -f "$logs.prev/myellow0
 check "the session folder holds only isaac.json, logs and status" [ "$(cd "$sessions/demo" && echo *)" = "isaac.json logs logs.prev status" ]
 "$FAROL" down >/dev/null
 
+echo "== real vehicle"
+real() { FAROL_THROTTLE_SECONDS=2 "$FAROL" up --real "$@" --no-attach 2>&1; }
+export ROSDATA_DIR="$tmp/bags"
+mkdir -p "$COLCON_ROOT"/src/farol2/farol2_bringup/config/magicelectric/default
+check "--real needs a vehicle" contains "$(real)" "usage: farol up --real VEHICLE"
+check "with a farol2 configuration" contains "$(real nosuch)" "no configuration nosuch/default"
+check "and built drivers" contains "$(real magicelectric)" "farol drivers set magicelectric && farol build"
+drivers_share="$COLCON_ROOT/install/farol2_drivers_bringup/share/farol2_drivers_bringup"
+mkdir -p "$drivers_share/launch"
+check "with a launch file for the vehicle" contains "$(real magicelectric)" "no magicelectric_drivers.launch.py"
+touch "$drivers_share/launch/magicelectric_drivers.launch.py"
+check "it refuses containers" contains "$(FAROL_ENV=docker real magicelectric)" "needs FAROL_ENV=native"
+check "simulator options" contains "$(real magicelectric --sim builtin)" "takes no simulator or Polar options"
+check "and the domain farol picks for one machine" contains "$(unset ROS_DOMAIN_ID; real magicelectric)" "export ROS_DOMAIN_ID=101"
+check "--id is refused for a scenario" contains "$(up "$tmp/solo.yaml" --id 2)" "need --real"
+check "and nothing was started" eval '! session_running magicelectric0'
+echo busy >"$tmp/domain-state"
+out="$(real magicelectric)"
+check "a domain in use is refused, without suggesting another one" eval 'contains "$out" "already in use" && contains "$out" "Stop it first" && ! contains "$out" "ROS_DOMAIN_ID="'
+echo free >"$tmp/domain-state"
+out="$(real magicelectric --id 3)"
+logs="$sessions/magicelectric3/logs"
+check "up --real opens drivers, stack, bags and a shell" contains "$out" "Started session magicelectric3 in ROS domain 77: drivers stack bags shell"
+check "it says where the bags go" eval 'contains "$out" "Bags: $tmp/bags (" && [ -d "$tmp/bags" ]'
+check "the drivers window runs the vehicle's drivers" eventually log_has drivers "fake-ros2 launch farol2_drivers_bringup magicelectric_drivers.launch.py vehicle_name:=magicelectric vehicle_id:=3"
+check "the stack window runs farol2 on the system clock" eventually log_has stack "fake-ros2 launch farol2_bringup start_farol2.launch.py vehicle_name:=magicelectric vehicle_id:=3 config_to_use:=default use_sim_time:=false"
+check "the bags window records" eventually log_has bags "fake-ros2 launch farol2_bringup bag_record.launch.py vehicle_name:=magicelectric vehicle_id:=3"
+export FAROL_THROTTLE_SECONDS=2
+check "the drivers do not stop while the stack runs" contains "$("$FAROL" stop drivers 2>&1)" "stop it before the drivers, with: farol stop stack"
+check "nor restart" eval '! "$FAROL" restart drivers >/dev/null 2>&1 && state drivers running'
+"$FAROL" restart stack >/dev/null
+check "the stack restarts alone" eventually log_count_is stack hello-ok 2
+out="$("$FAROL" down 2>&1)"
+check "down stops the stack, waits for zero throttle, then stops the drivers and the bags" eval '[ "$(grep -oE "^(stack|drivers|bags): stopped|^Waiting" <<<"$out" | tr "\n" " ")" = "stack: stopped Waiting drivers: stopped bags: stopped " ]'
+unset FAROL_THROTTLE_SECONDS ROSDATA_DIR
+
 echo "== built-in simulator"
 cat >"$tmp/pool.yaml" <<'EOF'
 simulator: isaac

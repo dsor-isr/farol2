@@ -2,8 +2,9 @@
 
 A **scenario** describes a simulation: a world and the vehicles in it.
 `farol up` runs a scenario in the built-in simulator or in Isaac Sim, with one
-FAROL 2 stack per vehicle. For another simulator or a real vehicle,
-[launch the stack by hand](#without-a-scenario).
+FAROL 2 stack per vehicle. On a real vehicle, use
+[`farol up --real`](../farol2_cli/docs/commands.md#real-vehicles); for another
+simulator, [launch the stack by hand](#without-a-scenario).
 
 Each vehicle stack runs in a namespace made of its name and ID, such as
 `/myellow0`. Everything that talks to it must use the same ROS domain

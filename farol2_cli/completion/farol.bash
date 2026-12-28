@@ -155,7 +155,7 @@ _farol_complete() {
             elif [[ "$prev" == "--sim" ]]; then
                 COMPREPLY=( $(compgen -W "isaac builtin" -- "$cur") )
             elif [[ "$cur" == -* ]]; then
-                COMPREPLY=( $(compgen -W "--sim --polar --headless --livestream --dev --force --name --no-attach --help" -- "$cur") )
+                COMPREPLY=( $(compgen -W "--sim --polar --headless --livestream --dev --real --id --config --force --name --no-attach --help" -- "$cur") )
             elif [[ "$cur" == */* ]]; then
                 # A scenario given by path: folders and .yaml files.
                 compopt -o filenames 2>/dev/null

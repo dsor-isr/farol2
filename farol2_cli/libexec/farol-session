@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Sessions: a scenario's processes (Isaac, each vehicle's stack, a shell), one
-# tmux window each, started together and stopped, restarted or inspected one
-# by one.
+# Sessions: a scenario's processes (Isaac, each vehicle's stack, a shell) or a
+# real vehicle's (drivers, stack, bags, a shell), one tmux window each, started
+# together and stopped, restarted or inspected one by one.
 #
 # A session is the tmux session "farol-<name>". Its files live in
 # <workspace>/.farol/sessions/<name>/: isaac.json (generated from the
@@ -25,6 +25,9 @@ SCENARIO_DIR=""
 PREFIX="farol-"
 STOP_TIMEOUT="${FAROL_STOP_TIMEOUT:-15}"
 KILL_TIMEOUT=5
+# How long a real vehicle's drivers keep running after its stack stops, so the
+# thruster driver can bring the throttle to zero: it takes 10 s from full.
+THROTTLE_SECONDS="${FAROL_THROTTLE_SECONDS:-11}"
 # Passed from the caller's shell into the session, so its windows use them
 # even when the tmux server was started earlier from another shell.
 SESSION_VARIABLES=(FAROL_ENV FAROL_ENV_IMAGE FAROL_ISAAC_ROOT
@@ -37,6 +40,8 @@ Usage:
   farol up SCENARIO [--sim isaac|builtin] [--name NAME] [--no-attach]
           [--polar] [--headless|--livestream] [--dev] [--force]
                                               Start the simulator and every vehicle's stack
+  farol up --real VEHICLE [--id N] [--config NAME] [--name NAME] [--no-attach] [--force]
+                                              On a real vehicle: start its drivers, stack and bags
   farol status                                Show each window: running or exited
   farol attach [WINDOW]                       Open the session (Ctrl-b d to leave it)
   farol logs [WINDOW] [-f] [-n LINES]         Show a window's saved output
@@ -58,6 +63,13 @@ FAROL_ENV environment) and a shell, all in the ROS domain farol uses:
 ROS_DOMAIN_ID, or else one picked for your user and machine (1 to 100). up
 first checks that no other simulation runs in that domain, and refuses to
 start if one does; --force starts anyway.
+
+With --real, run it on the vehicle's own computer, natively. The session has
+the windows drivers, stack (the farol2 stack), bags (records every topic in
+ROSDATA_DIR, default ~/dsor/ROSData) and a shell. The vehicle and the ground
+station need the same ROS_DOMAIN_ID: set it in ~/.bashrc on the vehicle. down
+stops the stack, waits until the throttle is at zero, then stops the drivers
+and the bags.
 --polar adds a rosbridge window (port 9090) and a polar window that runs
 Polar, the ground control station (FAROL_POLAR_ROOT, default ~/dsor/polar);
 a rosbridge or Polar that already runs is used instead. The
@@ -235,6 +247,25 @@ stop_windows() {
     done
 }
 
+is_real_session() {
+    [[ "$(tmx show-environment -t "$(target_session)" FAROL_SESSION_KIND 2>/dev/null)" == FAROL_SESSION_KIND=real ]]
+}
+
+# Before a real vehicle's drivers stop: without them nothing brings the
+# throttle to zero, so its stack must have been stopped for THROTTLE_SECONDS.
+wait_for_zero_throttle() {
+    window_dead drivers && return 0
+    window_dead stack ||
+        farol_die "the stack may be driving the vehicle: stop it before the drivers, with: farol stop stack"
+    local stopped_at now left
+    stopped_at="$(stat -c %Y "$(session_dir)/status/stack" 2>/dev/null)" || stopped_at="$(date +%s)"
+    now="$(date +%s)"
+    left=$((stopped_at + THROTTLE_SECONDS - now))
+    ((left > 0)) || return 0
+    printf 'Waiting %s s for the throttle to reach zero before stopping the drivers...\n' "$left"
+    sleep "$left"
+}
+
 start_windows() {
     local window
     for window in "$@"; do
@@ -287,8 +318,12 @@ cmd_up() {
     local input="" name="" sim="" attach=true rosbridge=false polar=false force=false
     local polar_root="" polar_port=""
     local isaac_docker_args=() isaac_launch_args=()
+    local real=false vehicle_id="" config=""
     while (($#)); do
         case "$1" in
+            --real) real=true ;;
+            --id) shift; vehicle_id="${1:-}"; [[ "$vehicle_id" =~ ^[0-9]+$ ]] || farol_die "--id needs a number" ;;
+            --config) shift; config="${1:-}"; [[ -n "$config" ]] || farol_die "--config needs a name" ;;
             --name) shift; name="${1:-}" ;;
             --sim) shift; sim="${1:-}"; [[ -n "$sim" ]] || farol_die "--sim needs isaac or builtin" ;;
             --no-attach) attach=false ;;
@@ -298,13 +333,20 @@ cmd_up() {
             --force) force=true ;;
             -h|--help) print_help; exit 0 ;;
             -*) farol_die "unknown option for up: $1" ;;
-            *) [[ -z "$input" ]] || farol_die "up takes one scenario"; input="$1" ;;
+            *) [[ -z "$input" ]] || farol_die "up takes one scenario or vehicle"; input="$1" ;;
         esac
         shift
     done
     local root dir
     root="$(farol_workspace_root_or_die)"
     find_bringup "$root"
+    if [[ "$real" == true ]]; then
+        [[ -z "$sim" && "$polar" == false ]] && ((${#isaac_docker_args[@]} + ${#isaac_launch_args[@]} == 0)) ||
+            farol_die "--real takes no simulator or Polar options; run farol polar on the ground station"
+        up_real "$root" "$input" "${vehicle_id:-0}" "${config:-default}"
+        return
+    fi
+    [[ -z "$vehicle_id$config" ]] || farol_die "--id and --config need --real; a scenario sets them per vehicle"
     [[ -n "$input" ]] || farol_die "usage: farol up SCENARIO (scenarios: $(list_scenarios))"
     ((${#isaac_launch_args[@]} <= 1)) || farol_die "choose one of --headless and --livestream"
 
@@ -326,18 +368,10 @@ cmd_up() {
 
     session="$name"
     if session_exists "$session"; then
-        printf 'Session %s is already running.\n' "$session"
-        if [[ "$attach" == true && -t 0 && -t 1 ]]; then
-            attach_session
-        fi
+        already_running
         return 0
     fi
-
-    # up only runs what is already built: it never compiles.
-    if [[ ! -f "$root/install/setup.bash" ]] ||
-        [[ ! -d "$root/install/farol2_bringup" && ! -d "$root/install/share/farol2_bringup" ]]; then
-        farol_die "farol2 is not built in $root yet; build it first with: farol build"
-    fi
+    require_built "$root"
     # Polar runs once per machine: a running one is used, not started again.
     if [[ "$polar" == true ]]; then
         polar_root="$(farol_polar_root_or_die)"
@@ -363,6 +397,82 @@ cmd_up() {
     start_session "$root" "$dir" "$attach"
 }
 
+# Reports that $session already runs, and opens it unless --no-attach.
+already_running() {
+    printf 'Session %s is already running.\n' "$session"
+    if [[ "$attach" == true && -t 0 && -t 1 ]]; then
+        attach_session
+    fi
+}
+
+# up only runs what is already built: it never compiles.
+require_built() {
+    local root="$1"
+    if [[ ! -f "$root/install/setup.bash" ]] ||
+        [[ ! -d "$root/install/farol2_bringup" && ! -d "$root/install/share/farol2_bringup" ]]; then
+        farol_die "farol2 is not built in $root yet; build it first with: farol build"
+    fi
+}
+
+# farol up --real: the session of vehicle $2, ID $3, configuration $4, on its
+# own computer. Uses name, attach and force from cmd_up.
+up_real() {
+    local root="$1" vehicle="$2" id="$3" config="$4" dir launch
+    [[ -n "$vehicle" ]] || farol_die "usage: farol up --real VEHICLE, e.g. farol up --real magicelectric"
+    [[ "$vehicle" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || farol_die "not a vehicle name: $vehicle"
+    session="${name:-$vehicle$id}"
+    [[ "$session" =~ ^[A-Za-z0-9_-]+$ ]] || farol_die "session name may only use letters, digits, _ and -: $session"
+    if session_exists "$session"; then
+        already_running
+        return 0
+    fi
+
+    [[ "${FAROL_ENV:-native}" == native ]] ||
+        farol_die "--real needs FAROL_ENV=native: a container has no access to the vehicle's devices"
+    [[ -d "$BRINGUP_DIR/config/$vehicle/$config" ]] ||
+        farol_die "no configuration $vehicle/$config in $BRINGUP_DIR/config/"
+    require_built "$root"
+    for launch in "$root/install/farol2_drivers_bringup/share/farol2_drivers_bringup" \
+        "$root/install/share/farol2_drivers_bringup"; do
+        [[ -d "$launch" ]] && break
+    done
+    [[ -d "$launch" ]] ||
+        farol_die "the drivers are not built in $root yet; build them with: farol drivers set $vehicle && farol build"
+    [[ -f "$launch/launch/${vehicle}_drivers.launch.py" ]] ||
+        farol_die "farol2_drivers_bringup has no ${vehicle}_drivers.launch.py"
+
+    # The domain picked per user and machine would hide the vehicle from the
+    # ground station.
+    farol_default_domain
+    [[ "${ROS_DOMAIN_ID:-$REPLY}" != "$REPLY" ]] ||
+        farol_die "ROS domain $REPLY is the one farol picks for this machine only. A real vehicle needs the
+domain its ground station uses: set it in ~/.bashrc, above the install.sh lines,
+e.g. export ROS_DOMAIN_ID=101, and open a new terminal"
+
+    export ROSDATA_DIR="${ROSDATA_DIR:-$HOME/dsor/ROSData}"
+    mkdir -p "$ROSDATA_DIR" 2>/dev/null && [[ -w "$ROSDATA_DIR" ]] || farol_die "cannot write bags to $ROSDATA_DIR"
+    printf 'Bags: %s (%s free)\n' "$ROSDATA_DIR" "$(df -h --output=avail "$ROSDATA_DIR" | tail -n 1 | tr -d ' ')"
+
+    dir="$root/.farol/sessions/$session"
+    mkdir -p "$dir"
+    window_names=()
+    window_commands=()
+    vehicle_windows=("$vehicle$id")
+    local vehicle_args=("vehicle_name:=$vehicle" "vehicle_id:=$id")
+    add_window drivers "$(quote "$CLI_BIN" env run -- ros2 launch farol2_drivers_bringup \
+        "${vehicle}_drivers.launch.py" "${vehicle_args[@]}")"
+    add_window stack "$(quote "$CLI_BIN" env run -- ros2 launch farol2_bringup \
+        start_farol2.launch.py "${vehicle_args[@]}" "config_to_use:=$config" use_sim_time:=false)"
+    add_window bags "echo $(quote "Recording every topic in $ROSDATA_DIR")
+$(quote "$CLI_BIN" env run -- ros2 launch farol2_bringup bag_record.launch.py "${vehicle_args[@]}")"
+    add_window shell "$(quote "$CLI_BIN" env shell)"
+    [[ "$force" == true ]] || check_domain "--real $vehicle"
+    session_kind=real
+    start_session "$root" "$dir" "$attach"
+}
+
+add_window() { window_names+=("$1"); window_commands+=("$2"); }
+
 # Refuses to start when the ROS domain already has a simulation (a /clock
 # publisher) or nodes in the scenario's vehicle namespaces: two simulations in
 # one domain mix their topics. $1 is the scenario, for the message.
@@ -381,8 +491,12 @@ check_domain() {
             {
                 printf 'farol: ROS domain %s is already in use:\n' "$domain"
                 printf '  %s\n' "${report//$'\n'/$'\n'  }"
-                printf 'Stop that simulation, or start in another domain, e.g.:\n'
-                printf '  ROS_DOMAIN_ID=%s farol up %s\n' "$((domain % 100 + 1))" "$1"
+                if [[ "$1" == "--real "* ]]; then
+                    printf 'Stop it first, on this computer or another one on the network.\n'
+                else
+                    printf 'Stop that simulation, or start in another domain, e.g.:\n'
+                    printf '  ROS_DOMAIN_ID=%s farol up %s\n' "$((domain % 100 + 1))" "$1"
+                fi
                 printf '(farol up --force starts anyway)\n'
             } >&2
             exit 1
@@ -450,7 +564,6 @@ render_scenario() {
     done <<<"$rendered"
     [[ -n "$simulator" && ${#vehicles[@]} -gt 0 ]] || farol_die "could not read scenario $file"
 
-    add_window() { window_names+=("$1"); window_commands+=("$2"); }
     local domain="${ROS_DOMAIN_ID:-0}" current_speed current_angle world_file
     if [[ "$simulator" == isaac ]]; then
         [[ -n "$isaac_root" ]] ||
@@ -528,7 +641,8 @@ start_session() {
     rm -rf -- "${dir:?}/status"
     mkdir -p "$dir/status"
 
-    local env_args=(-e "FAROL_SESSION=$session" -e "FAROL_SESSION_DIR=$dir" -e "COLCON_ROOT=$root")
+    local env_args=(-e "FAROL_SESSION=$session" -e "FAROL_SESSION_DIR=$dir" -e "COLCON_ROOT=$root"
+        -e "FAROL_SESSION_KIND=${session_kind:-simulation}")
     local variable
     for variable in "${SESSION_VARIABLES[@]}"; do
         env_args+=(-e "$variable=${!variable:-}")
@@ -613,8 +727,16 @@ cmd_down() {
     dir="$(session_dir)"
     # Reverse order: processes started later (vehicles) stop before the
     # ones they depend on (simulator).
-    mapfile -t windows < <(session_windows | tac)
-    stop_windows "${windows[@]}"
+    if is_real_session; then
+        # The bags record until the end.
+        stop_windows stack
+        wait_for_zero_throttle
+        stop_windows drivers
+        stop_windows bags shell
+    else
+        mapfile -t windows < <(session_windows | tac)
+        stop_windows "${windows[@]}"
+    fi
     tmx kill-session -t "$(target_session)"
     printf 'Session %s ended. Logs: %s/logs/\n' "$session" "$dir"
 }
@@ -661,6 +783,11 @@ case "$cmd" in
         (($#)) || farol_die "usage: farol $cmd WINDOW..."
         resolve_session
         for window in "$@"; do require_window "$window"; done
+        if [[ "$cmd" != start ]] && is_real_session; then
+            for window in "$@"; do
+                [[ "$window" != drivers ]] || wait_for_zero_throttle
+            done
+        fi
         case "$cmd" in
             stop) stop_windows "$@" ;;
             start) start_windows "$@" ;;
