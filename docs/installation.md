@@ -16,7 +16,7 @@ The repository and its submodule are cloned over SSH, so your GitHub account
 needs an [SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
 
 ```bash
-mkdir -p ~/dsor/dsor_simulation_ws/src && cd ~/dsor/dsor_simulation_ws/src
+mkdir -p ~/dsor/farol2_ws/src && cd ~/dsor/farol2_ws/src
 git clone --recurse-submodules git@github.com:dsor-isr/farol2.git
 farol2/farol2_cli/install.sh
 ```
@@ -25,7 +25,7 @@ farol2/farol2_cli/install.sh
 terminal, choose the workspace; every terminal then uses it:
 
 ```bash
-farol ws use dsor_simulation_ws
+farol ws use farol2_ws
 ```
 
 `farol up` also needs tmux (`sudo apt install tmux`).
@@ -65,7 +65,7 @@ In a new terminal, install the dependencies and build:
 ```bash
 sudo rosdep init   # only if you have never used rosdep
 rosdep update
-rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src -y
+rosdep install --from-paths ~/dsor/farol2_ws/src --ignore-src -y
 farol build
 ```
 

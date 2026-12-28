@@ -29,8 +29,8 @@ Isaac Sim and Polar run in Docker either way.
 ## 1. Get FAROL 2
 
 ```bash
-mkdir -p ~/dsor/dsor_simulation_ws/src
-cd ~/dsor/dsor_simulation_ws/src
+mkdir -p ~/dsor/farol2_ws/src
+cd ~/dsor/farol2_ws/src
 git clone --recurse-submodules git@github.com:dsor-isr/farol2.git
 farol2/farol2_cli/install.sh
 ```
@@ -59,7 +59,7 @@ Open a new terminal, so the changes apply, then:
 === "Docker"
 
     ```bash
-    farol ws use dsor_simulation_ws   # every terminal now works in this workspace
+    farol ws use farol2_ws   # every terminal now works in this workspace
     farol env build                   # the image with ROS 2 and the dependencies, about 2 GB
     farol build                       # compile FAROL 2, in a container
     ```
@@ -67,10 +67,10 @@ Open a new terminal, so the changes apply, then:
 === "Native"
 
     ```bash
-    farol ws use dsor_simulation_ws   # every terminal now works in this workspace
+    farol ws use farol2_ws   # every terminal now works in this workspace
     sudo rosdep init                  # only if you have never used rosdep
     rosdep update
-    rosdep install --from-paths ~/dsor/dsor_simulation_ws/src --ignore-src -y   # the dependencies
+    rosdep install --from-paths ~/dsor/farol2_ws/src --ignore-src -y   # the dependencies
     farol build                       # compile FAROL 2
     ```
 
