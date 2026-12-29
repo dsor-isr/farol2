@@ -28,7 +28,17 @@ terminal, choose the workspace; every terminal then uses it:
 farol ws use farol2_ws
 ```
 
-`farol up` also needs tmux (`sudo apt install tmux`).
+`farol up` also needs tmux (`sudo apt install tmux`). To click its windows, scroll
+with the wheel and keep more output, turn on the mouse and a longer history:
+
+```bash
+cat >> ~/.tmux.conf <<'EOF'
+set -g mouse on
+set -g history-limit 50000
+EOF
+```
+
+With the mouse on, hold `Shift` while dragging to select text for the clipboard.
 
 ## Native
 
