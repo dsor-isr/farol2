@@ -1,3 +1,4 @@
+#include <cmath>
 #include "PathNode.h"
 
 /**
@@ -44,7 +45,9 @@ void PathNode::initializeSubscribers() {
     TOPIC_SUB_VEHICLE_STATE,
 		rclcpp::QoS(1),
 		[this](farol2_interfaces::msg::NavigationState::SharedPtr msg){
-			this->vehicle_pos_ <<  msg->utm_position.northing, msg->utm_position.easting, msg->altimeter;});
+			/* Without an altimeter this is NaN, which would make the closest point NaN as well */
+			const double altimeter = std::isfinite(msg->altimeter) ? msg->altimeter : 0.0;
+			this->vehicle_pos_ <<  msg->utm_position.northing, msg->utm_position.easting, altimeter;});
 }
 
 /**
@@ -85,6 +88,9 @@ void PathNode::timerCallback() {
     /* Then just override the gamma with the one corresponding to the closest point on the path */
     this->gamma_ = this->path_->getClosestGamma(this->vehicle_pos_);
   }
+
+  /* The search for the path section never ends when gamma is NaN */
+  if(this->gamma_.has_value() && !std::isfinite(this->gamma_.value())) this->gamma_.reset();
 
   /* Construct the message to send with the path information */
   farol2_planning::msg::PathData msg; 

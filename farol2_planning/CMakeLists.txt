@@ -107,6 +107,8 @@ if(BUILD_TESTING)
   find_package(launch_testing_ament_cmake REQUIRED)
   add_launch_test(test/test_vertical_manager_launch.py TIMEOUT 90
     ARGS "node_executable:=$<TARGET_FILE:vertical_manager_node>")
+  add_launch_test(test/test_path_node_launch.py TIMEOUT 60
+    ARGS "node_executable:=$<TARGET_FILE:path_node>")
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
   # comment the line when a copyright and license is added to all source files
