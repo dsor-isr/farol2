@@ -30,6 +30,21 @@ result. The message has no covariance or per-field validity/age flags.
 | `current_speed`, `current_direction` | Horizontal current magnitude in m/s and direction of flow in degrees, clockwise from north. Current navigation reports NaN direction for zero/unavailable horizontal current. |
 | `thruster_rpm` | Measured/retained actuator RPM vector. |
 | `control_surface_angle` | Measured/retained surface-angle vector, degrees. |
+| `gnss_fix_quality` | Quality of the last GNSS message, one of the `GNSS_FIX_*` constants below. |
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `GNSS_FIX_UNKNOWN` | −2 | No GNSS message for 2 s, or no GNSS |
+| `GNSS_FIX_NONE` | −1 | The receiver has no fix; the position is the last known one |
+| `GNSS_FIX_STANDALONE` | 0 | Fix without corrections |
+| `GNSS_FIX_SBAS` | 1 | Satellite corrections |
+| `GNSS_FIX_DIFFERENTIAL` | 2 | Differential corrections |
+| `GNSS_FIX_RTK_FIXED` | 4 | RTK fixed |
+| `GNSS_FIX_RTK_FLOAT` | 5 | RTK float |
+
+GNSS drivers publish these values in `NavSatFix.status.status`. Up to 2 they are
+the `NavSatStatus` constants; ROS has none for RTK, so 4 and 5 are the NMEA GGA
+numbers.
 
 `Attitude`, `GCS`, `UTM` and `LocalDatum` are unstamped component types; their
 containing message provides timing. UTM metadata must be meaningful before using

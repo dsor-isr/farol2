@@ -34,6 +34,7 @@ private:
   std::vector<std::string> received_initializer_measurements_{};
   State s_{};
   rclcpp::Clock::SharedPtr clock_{};
+  double gnss_age_s_{0.0};
   int64_t last_ground_velocity_stamp_ns_{-1};
   int64_t last_water_velocity_stamp_ns_{-1};
   std::string frame_prefix_ = std::string{};

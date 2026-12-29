@@ -37,3 +37,14 @@ float64 current_direction # estimated current direction (degrees, 0 = north, pos
 # Actuator states
 float64[] thruster_rpm
 float64[] control_surface_angle
+
+# GNSS fix quality
+# Same values as NavSatFix.status.status: the NavSatStatus constants, plus the NMEA GGA numbers for RTK
+int8 GNSS_FIX_UNKNOWN = -2 # no GNSS message for 2 s, or no GNSS
+int8 GNSS_FIX_NONE = -1 # no fix, the position is the last known one
+int8 GNSS_FIX_STANDALONE = 0
+int8 GNSS_FIX_SBAS = 1
+int8 GNSS_FIX_DIFFERENTIAL = 2
+int8 GNSS_FIX_RTK_FIXED = 4
+int8 GNSS_FIX_RTK_FLOAT = 5
+int8 gnss_fix_quality -2

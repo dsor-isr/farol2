@@ -253,6 +253,8 @@ void FilterNode::fill_state_msg(const rclcpp::Time & stamp)
 
   msg_.thruster_rpm = state_.thruster_rpm;
   msg_.control_surface_angle = state_.control_surface_angle;
+
+  msg_.gnss_fix_quality = state_.gnss_fix_quality;
 }
 
 int main(int argc, char ** argv)

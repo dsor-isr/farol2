@@ -6,6 +6,8 @@
 #include <limits>
 #include <vector>
 
+#include <sensor_msgs/msg/nav_sat_status.hpp>
+
 namespace farol2_nav
 {
 namespace filters
@@ -30,6 +32,8 @@ struct State
   double northing{unavailable};
   double easting{unavailable};
   int32_t utm_zone{0};
+  // NavigationState GNSS_FIX_* value of the last GNSS message.
+  int8_t gnss_fix_quality{sensor_msgs::msg::NavSatStatus::STATUS_UNKNOWN};
 
   // Vertical information
   double depth{unavailable};

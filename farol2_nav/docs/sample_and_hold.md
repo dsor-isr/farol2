@@ -45,7 +45,9 @@ initialization: fallback can accept an uncompensated sample.
 
 `plugins.sample_and_hold.initializer_measurements` defaults to `measurements`.
 Every listed source must be accepted once before state publication. Afterward,
-accepted fields persist without a general timeout. Invalid updates retain prior
+accepted fields persist without a general timeout. The exception is
+`gnss_fix_quality`: it follows every GNSS message, also those without a fix, and
+becomes `GNSS_FIX_UNKNOWN` after 2 s without one. Invalid updates retain prior
 values; never-observed channels remain NaN or empty arrays. Measurement covariance
 is not propagated by this stage.
 

@@ -30,7 +30,8 @@ each optional stage once.
 There are no `timeouts.*` parameters or general stale-sample rejection. Invalid
 input leaves the last accepted field unchanged. Held actuator values can keep
 model predictions running after feedback stops. Checking only the age of
-`NavigationState` cannot detect this sensor loss.
+`NavigationState` cannot detect this sensor loss. Only GNSS loss is reported, by
+`gnss_fix_quality`.
 
 Nonzero velocity timestamps must strictly increase independently for each stream.
 Zero-stamped velocity samples bypass that check. Other sample-and-hold inputs

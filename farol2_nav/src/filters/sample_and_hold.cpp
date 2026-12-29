@@ -10,6 +10,9 @@
 
 namespace
 {
+// Without a GNSS message for this long, the fix quality is unknown.
+constexpr double GNSS_TIMEOUT_S = 2.0;
+
 // An exactly colocated sensor does not require attitude for its position offset.
 bool position_offset(
   const Eigen::Isometry3d & transform, const Eigen::Matrix3d & rotation,
@@ -86,6 +89,14 @@ void SampleAndHoldFilter::compute(double dt_s, const MeasurementSnapshot & m, St
   s_.velocity_through_water_updated = false;
   if (std::isfinite(dt_s) && dt_s > 0.0) {
     s_.water_velocity_measurement_age_s += dt_s;
+    gnss_age_s_ += dt_s;
+  }
+  // Report the quality even without a valid position: the position is held, the quality is not.
+  if (m.gnss != nullptr) {
+    gnss_age_s_ = 0.0;
+    s_.gnss_fix_quality = m.gnss->status.status;
+  } else if (gnss_age_s_ > GNSS_TIMEOUT_S) {
+    s_.gnss_fix_quality = sensor_msgs::msg::NavSatStatus::STATUS_UNKNOWN;
   }
   if (m.imu != nullptr) {
     const auto & T_base_sensor =
