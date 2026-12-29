@@ -20,6 +20,9 @@
 #include <farol2_inner_loop/controller_pid.hpp>
 #include <farol2_inner_loop/reference_generator.hpp>
 
+/// mission_status while an operator drives each actuator directly: allocation then owns the RPM.
+static constexpr int MISSION_PRE_CHECK = 9;
+
 class InnerLoopNode : public rclcpp::Node {
  public:
   InnerLoopNode();

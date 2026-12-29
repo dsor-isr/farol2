@@ -302,10 +302,11 @@ void InnerLoopNode::tick() {
     if (status.rpm_reason.empty() && (refs_.at("surge").value < 0 || refs_.at("surge").value > 1))
       status.rpm_reason = "rpm_fraction_out_of_range";
     if (require_mission_active_ && mission_status_ == 0) status.rpm_reason = "mission_inactive";
+    if (mission_status_ == MISSION_PRE_CHECK) status.rpm_reason = "pre_check";
     status.rpm_active = status.rpm_reason.empty();
     const double fraction = status.rpm_active ? refs_.at("surge").value : 0;
     for (double max_rpm : open_loop_max_rpm_) command.rpm.push_back(fraction * max_rpm);
-    rpm_command = std::move(command);
+    if (mission_status_ != MISSION_PRE_CHECK) rpm_command = std::move(command);
     if (status.rpm_active) status.rpm_reason = "open_loop";
   }
   if (vertical_mode_ != "idle") {

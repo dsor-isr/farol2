@@ -18,7 +18,7 @@ names are the remapping sources in
 | `/<vehicle>/inner_loop/ref/depth` | `std_msgs/msg/Float32` | Depth in metres, positive down. |
 | `/<vehicle>/inner_loop/ref/altitude` | `std_msgs/msg/Float32` | Bottom clearance in metres. |
 | `/<vehicle>/nav/filter/state` | `farol2_interfaces/msg/NavigationState` | Selected velocity, attitude, body rates, depth, altimeter, speed and course feedback. |
-| `/<vehicle>/mission_status` | `std_msgs/msg/Int8` | Zero inhibits RPM when mission gating is enabled. Does not gate the PID channels. |
+| `/<vehicle>/mission_status` | `std_msgs/msg/Int8` | Zero inhibits RPM when mission gating is enabled. 9 (pre-check) leaves the RPM to allocation. Does not gate the PID channels. |
 | `/<vehicle>/pause_status` | `std_msgs/msg/Bool` | `true` [holds the integral](operation.md#pause) of every controller. Not paused until something is received. |
 
 Reference messages have no timestamp; freshness is measured from receipt.

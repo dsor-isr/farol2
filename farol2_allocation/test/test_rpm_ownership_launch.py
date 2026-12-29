@@ -209,5 +209,69 @@ class TestRpmOwnership(unittest.TestCase):
     def test_direct_rpm_with_thruster_allocation(self):
         self.exercise_direct_rpm('rpm_direct')
 
+    def test_pre_check_references_own_both_actuators(self):
+        self.probe('rpm_rudder')
+        mission = self.node.create_publisher(Int8, 'mission_status', 1)
+        rpm = self.node.create_publisher(ThrusterRPM, 'pre_check/rpm', 1)
+        angle = self.node.create_publisher(ControlSurfaceAngle, 'pre_check/control_surface_angle', 1)
+        velocity = self.node.create_publisher(Vector3, 'velocity_ref', 1)
+        torque = self.node.create_publisher(Float32, 'torque_z', 1)
+        statuses, rudders = [], []
+        self.node.create_subscription(InnerLoopStatus, 'status', statuses.append, 10)
+        self.node.create_subscription(ControlSurfaceAngle, 'control_surface_angle',
+                                      rudders.append, 10)
+        status, rpm_ref, angle_ref = 0, [400., -200.], 12.
+
+        def publish():
+            mission.publish(Int8(data=status))
+            # A controller that is still running must not get through during a pre-check.
+            velocity.publish(Vector3(x=.3))
+            torque.publish(Float32(data=5.))
+            if rpm_ref is not None:
+                rpm.publish(ThrusterRPM(rpm=rpm_ref))
+            if angle_ref is not None:
+                angle.publish(ControlSurfaceAngle(angle=[angle_ref]))
+
+        self.node.create_timer(.05, publish)
+
+        def settle():
+            self.pump(1.)
+            self.commands.clear()
+            rudders.clear()
+            self.pump()
+
+        def sent():
+            return {tuple(msg.rpm) for msg in self.commands}, {tuple(msg.angle) for msg in rudders}
+
+        self.pump(1.)
+        settle()
+        self.assertEqual(sent(), ({(0., 0.)}, {(0.,)}))  # Idle ignores the references.
+        status = 9
+        settle()
+        self.assertEqual(sent(), ({(400., -200.)}, {(12.,)}))
+        self.assertEqual(statuses[-1].rpm_reason, 'pre_check')
+        rpm_ref, angle_ref = [9000., -9000.], 90.
+        settle()
+        commands, angles = sent()
+        self.assertEqual(commands, {(5000., -5000.)})
+        self.assertAlmostEqual(angles.pop()[0], 36.)
+        for invalid in ([400.], [float('nan'), 0.]):
+            rpm_ref, angle_ref = invalid, float('nan')
+            settle()
+            self.assertEqual(sent(), ({(0., 0.)}, set()))
+        # When a reference stops, that propeller command drops to zero and the rudder is let go.
+        rpm_ref, angle_ref = [400., 400.], 12.
+        settle()
+        rpm_ref = None
+        settle()
+        self.assertEqual(sent(), ({(0., 0.)}, {(12.,)}))
+        rpm_ref, angle_ref = [400., 400.], None
+        settle()
+        self.assertEqual(sent(), ({(400., 400.)}, set()))
+        status = 1  # A mission takes both actuators back, whatever still arrives.
+        settle()
+        self.assertEqual({tuple(msg.rpm) for msg in self.commands}, {(660., 660.)})
+        self.assertTrue(rudders)
+
     def test_direct_rpm_with_rudder_heading_control(self):
         self.exercise_direct_rpm('rpm_rudder', rudder=True)

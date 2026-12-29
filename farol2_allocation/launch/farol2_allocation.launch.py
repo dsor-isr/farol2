@@ -87,6 +87,8 @@ def generate_launch_description():
       ('torque_z', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/torque_z')]),
       ('nav_state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
       ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
+      ('pre_check/rpm', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/pre_check/rpm')]),
+      ('pre_check/control_surface_angle', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/pre_check/control_surface_angle')]),
       # Publishers
       ('rpm_command', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/rpm_command')]),
       ('control_surface_angle', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/allocation/control_surface_angle')]),

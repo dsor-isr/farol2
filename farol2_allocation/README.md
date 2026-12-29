@@ -106,9 +106,20 @@ starboard, down, in N and N·m.
 | Subscribe | `/<vehicle>/inner_loop/status` | `farol2_inner_loop/msg/InnerLoopStatus` | Selects which node owns RPM output. |
 | Subscribe, rudder only | `/<vehicle>/nav/filter/state` | `farol2_interfaces/msg/NavigationState` | Body through-water velocity and yaw rate for rudder flow; surge for RPM mode 0. |
 | Subscribe, rudder only | `/<vehicle>/mission_status` | `std_msgs/msg/Int8` | Zero inhibits rudder-mode actuation. Starts at zero. |
+| Subscribe, rudder only | `/<vehicle>/allocation/pre_check/rpm` | `farol2_interfaces/msg/ThrusterRPM` | RPM of each thruster during a [pre-check](#pre-check). |
+| Subscribe, rudder only | `/<vehicle>/allocation/pre_check/control_surface_angle` | `farol2_interfaces/msg/ControlSurfaceAngle` | Rudder angle in degrees during a pre-check. |
 | Publish | `/<vehicle>/allocation/rpm_command` | `farol2_interfaces/msg/ThrusterRPM` | RPM vector in configured thruster order, except while the inner loop owns it. |
 | Publish, rudder only | `/<vehicle>/allocation/control_surface_angle` | `farol2_interfaces/msg/ControlSurfaceAngle` | One-element angle array in degrees. |
 
 Topic endpoints use reliable QoS with depth 1. The status subscription also uses
 transient-local durability. TF is consumed through the standard TF listener.
 There are no package-specific services or actions.
+
+### Pre-check
+
+With `mission_status` 9, an operator drives the propellers and the rudder directly,
+to test them before a mission. The `pre_check` references are clamped to the
+configured limits and forwarded; body-force requests and the inner loop's
+open-loop RPM are ignored. Publish each reference at 10 Hz: 0.5 s after one stops,
+the RPM goes to zero, or the rudder command stops. Any other `mission_status` ends it.
+Real vehicles still need to be unpaused.

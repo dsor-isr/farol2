@@ -31,7 +31,12 @@ static constexpr char TOPIC_SUB_TORQUE_Y[] = "torque_y";
 static constexpr char TOPIC_SUB_TORQUE_Z[] = "torque_z";
 static constexpr char TOPIC_SUB_NAV_STATE[] = "nav_state";
 static constexpr char TOPIC_SUB_MISSION_STATUS[] = "mission_status";
+static constexpr char TOPIC_SUB_PRE_CHECK_RPM[] = "pre_check/rpm";
+static constexpr char TOPIC_SUB_PRE_CHECK_ANGLE[] = "pre_check/control_surface_angle";
 static constexpr char TOPIC_PUB_CONTROL_SURFACE_ANGLE[] = "control_surface_angle";
+
+/// mission_status while an operator drives each actuator directly, before a mission.
+static constexpr int MISSION_PRE_CHECK = 9;
 
 class AllocationNode : public rclcpp::Node {
   public:
@@ -91,6 +96,11 @@ class AllocationNode : public rclcpp::Node {
      */
     void processBodyWrenchRequest(const geometry_msgs::msg::WrenchStamped & msg);
 
+    /**
+     * @brief Forward the operator's actuator references while they keep arriving.
+     */
+    void publishPreCheck(const rclcpp::Time & now);
+
     rclcpp::Clock::SharedPtr clock_;  ///< Clock used for timestamps and freshness checks.
     rclcpp::TimerBase::SharedPtr tf_initialisation_timer_;  ///< Retries allocation setup from TF.
     rclcpp::TimerBase::SharedPtr allocation_timer_;  ///< Triggers periodic wrench allocation.
@@ -122,6 +132,15 @@ class AllocationNode : public rclcpp::Node {
     rclcpp::Subscription<farol2_inner_loop::msg::InnerLoopStatus>::SharedPtr inner_loop_status_sub_;
     rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr rudder_method_callback_;
     int mission_status_{0};  ///< Latest mission activation status.
+
+    rclcpp::Subscription<farol2_interfaces::msg::ThrusterRPM>::SharedPtr pre_check_rpm_sub_;  ///< Receives pre-check RPM references.
+    rclcpp::Subscription<farol2_interfaces::msg::ControlSurfaceAngle>::SharedPtr pre_check_angle_sub_;  ///< Receives pre-check rudder references.
+    std::vector<double> pre_check_rpm_;  ///< Latest pre-check RPM of each thruster.
+    double pre_check_angle_{0.0};  ///< Latest pre-check rudder angle in degrees.
+    std::optional<rclcpp::Time> pre_check_rpm_received_;  ///< Reception time of the RPM reference.
+    std::optional<rclcpp::Time> pre_check_angle_received_;  ///< Reception time of the rudder reference.
+    double max_rpm_{0.0};  ///< Maximum thruster RPM.
+    double min_rpm_{0.0};  ///< Minimum thruster RPM.
 
     std::string base_frame_;  ///< Body frame used for thruster geometry.
     std::string frame_prefix_;  ///< Vehicle namespace prepended to TF frames.

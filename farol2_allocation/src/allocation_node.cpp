@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
@@ -72,8 +73,8 @@ void AllocationNode::loadParams() {
 		farol2_utils::declareVectorParameter(*this, "rpm_conversion.coef_fwd", 3);
 	const auto coef_bwd =
 		farol2_utils::declareVectorParameter(*this, "rpm_conversion.coef_bwd", 3);
-	const auto max_rpm = declare_parameter<double>("rpm_conversion.max_rpm");
-	const auto min_rpm = declare_parameter<double>("rpm_conversion.min_rpm");
+	max_rpm_ = declare_parameter<double>("rpm_conversion.max_rpm");
+	min_rpm_ = declare_parameter<double>("rpm_conversion.min_rpm");
 
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
 		// The rudder mode needs the propeller model because inflow depends on surge velocity.
@@ -91,14 +92,14 @@ void AllocationNode::loadParams() {
 			k_t_bp,
 			prop_pitch,
 			diameter,
-			max_rpm,
-			min_rpm));
+			max_rpm_,
+			min_rpm_));
 	} else {
 		rpm_converter_ = std::make_unique<ThrusterRpmConverter>(ThrusterRpmConverter::staticCurve(
 			coef_fwd,
 			coef_bwd,
-			max_rpm,
-			min_rpm));
+			max_rpm_,
+			min_rpm_));
 	}
 
 	if (allocation_type_ == AllocationType::THRUST_RUDDER) {
@@ -216,6 +217,33 @@ void AllocationNode::initialiseSubscribers() {
 			TOPIC_SUB_MISSION_STATUS,
 			rclcpp::QoS(1),
 			[this](std_msgs::msg::Int8::SharedPtr msg){mission_status_ = msg->data;});
+
+		pre_check_rpm_sub_ = create_subscription<farol2_interfaces::msg::ThrusterRPM>(
+			TOPIC_SUB_PRE_CHECK_RPM,
+			rclcpp::QoS(1),
+			[this](farol2_interfaces::msg::ThrusterRPM::SharedPtr msg) {
+				if (msg->rpm.size() != thruster_frames_.size() ||
+						!std::all_of(msg->rpm.begin(), msg->rpm.end(), [](double rpm) { return std::isfinite(rpm); })) {
+					RCLCPP_WARN_THROTTLE(get_logger(), *clock_, 2000, "Ignoring pre-check RPM: expected one finite value per thruster.");
+					return;
+				}
+				pre_check_rpm_.clear();
+				for (const double rpm : msg->rpm) pre_check_rpm_.push_back(std::clamp(rpm, min_rpm_, max_rpm_));
+				pre_check_rpm_received_ = clock_->now();
+			});
+
+		pre_check_angle_sub_ = create_subscription<farol2_interfaces::msg::ControlSurfaceAngle>(
+			TOPIC_SUB_PRE_CHECK_ANGLE,
+			rclcpp::QoS(1),
+			[this](farol2_interfaces::msg::ControlSurfaceAngle::SharedPtr msg) {
+				if (msg->angle.size() != 1 || !std::isfinite(msg->angle[0])) {
+					RCLCPP_WARN_THROTTLE(get_logger(), *clock_, 2000, "Ignoring pre-check rudder angle: expected one finite value.");
+					return;
+				}
+				pre_check_angle_ = std::clamp(msg->angle[0],
+					farol2_utils::rad2deg(rudder_angle_min_), farol2_utils::rad2deg(rudder_angle_max_));
+				pre_check_angle_received_ = clock_->now();
+			});
 	}
 }
 
@@ -278,6 +306,11 @@ void AllocationNode::allocationTimerCallback() {
 	}
 
 	const auto now = clock_->now();
+	if (mission_status_ == MISSION_PRE_CHECK) {
+		publishPreCheck(now);
+		return;
+	}
+
 	// Accept two timer periods of jitter before treating an independently received component as stale.
 	const double freshness_timeout = 2.0 / static_cast<double>(node_frequency_);
 
@@ -299,6 +332,27 @@ void AllocationNode::allocationTimerCallback() {
 	body_wrench_request_msg.wrench.torque.z = torque_z_recent ? wrench_input_[5] : 0.0;
 
 	processBodyWrenchRequest(body_wrench_request_msg);
+}
+
+void AllocationNode::publishPreCheck(const rclcpp::Time & now) {
+	// The references come over the radio from the ground station: tolerate a short gap, but no more.
+	const auto recent = [&now](const std::optional<rclcpp::Time> & received) {
+		return received && (now - *received).seconds() >= 0.0 && (now - *received).seconds() < 0.5;
+	};
+
+	farol2_interfaces::msg::ThrusterRPM rpm;
+	rpm.header.stamp = now;
+	if (recent(pre_check_rpm_received_)) rpm.rpm = pre_check_rpm_;
+	else rpm.rpm.assign(nr_thrusters_, 0.0);
+	rpm_command_pub_->publish(rpm);
+
+	// Without a reference the rudder is left alone, not centred: someone may be at the wheel.
+	if (recent(pre_check_angle_received_)) {
+		farol2_interfaces::msg::ControlSurfaceAngle angle;
+		angle.header.stamp = now;
+		angle.angle = {pre_check_angle_};
+		control_surface_angle_pub_->publish(angle);
+	}
 }
 
 void AllocationNode::processBodyWrenchRequest(const geometry_msgs::msg::WrenchStamped & msg) {
