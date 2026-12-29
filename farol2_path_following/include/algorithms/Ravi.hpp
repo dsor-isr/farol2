@@ -78,6 +78,9 @@ class Ravi : public PathFollowing {
      */
     bool reset() override;
 
+    /** @brief Drop the accumulated cross-track integral */
+    void clearIntegral() override {sigma_ = 0.0;}
+
 
   private:
 

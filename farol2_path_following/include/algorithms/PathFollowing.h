@@ -89,6 +89,17 @@ class PathFollowing {
      */
     bool resetVirtualTarget();
 
+    /**
+     * @brief Hold the integral action at its current value, for example while the vehicle is
+     * paused. Does nothing in algorithms without integral action.
+     */
+    void holdIntegral(bool hold) {hold_integral_ = hold;}
+
+    /**
+     * @brief Drop the accumulated integral action. Algorithms with integral action must override it.
+     */
+    virtual void clearIntegral() {}
+
     /** 
      * @brief  Receives a vector of gains that should be mapped to the specific controller
      * gains.
@@ -133,6 +144,11 @@ class PathFollowing {
      * @brief Variable to store the state of the path 
      */
     PathState path_state_;  
+
+    /**
+     * @brief While true, algorithms with integral action must not integrate
+     */
+    bool hold_integral_{false};
     
     /** 
      * @brief Variable to store the state of the path 

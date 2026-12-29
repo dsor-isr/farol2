@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include "farol2_inner_loop/controller_pid.hpp"
@@ -151,5 +152,54 @@ TEST(ControllerPID, MblackSurgeReducedModelTracksForwardAndReverse) {
       }
       EXPECT_NEAR(speed, reference, .01);
     }
+  }
+}
+
+TEST(ControllerPID, HeldIntegralIgnoresErrorsAndResumesFromItsValue) {
+  for (bool delta : {false, true}) {
+    ControllerPID pid;
+    pid.configure(10, 2, 1, -30, 30, delta, false);
+    // Integral of a unit error over 2 s: 2 * 1 * 2 = 4.
+    for (int i = 0; i < 20; ++i) pid.callController(0, 1, 0, 0, .1);
+    EXPECT_NEAR(pid.callController(1, 1, 0, 0, 0, .1), 4, 1e-9);
+    pid.holdIntegral(true);
+    // Someone drives by hand: errors large enough to saturate both ways.
+    for (double state : {6., -6., 3.}) {
+      for (int i = 0; i < 50; ++i) pid.callController(state, 1, 0, 0, 0, .1);
+      EXPECT_NEAR(pid.getOutput(), std::clamp(10 * (1 - state) + 4, -30., 30.), 1e-9);
+    }
+    EXPECT_NEAR(pid.callController(1, 1, 0, 0, 0, .1), 4, 1e-9);
+    // P and D stay active.
+    EXPECT_NEAR(pid.callController(.5, 1, 2, 0, 0, .1), 5 + 4 - 2, 1e-9);
+    EXPECT_NEAR(pid.callController(1, 1, 0, 0, 0, .1), 4, 1e-9);
+    pid.holdIntegral(false);
+    EXPECT_NEAR(pid.callController(1, 1, 0, 0, 0, .1), 4, 1e-9);
+    EXPECT_NEAR(pid.callController(0, 1, 0, 0, 0, .1), 10 + 4 + .2, 1e-9);
+  }
+}
+
+TEST(ControllerPID, HoldAppliesFromTheFirstCycleAndSurvivesReset) {
+  for (bool delta : {false, true}) {
+    ControllerPID pid;
+    pid.configure(1, 5, 0, -30, 30, delta, false);
+    pid.holdIntegral(true);
+    for (int cycle = 0; cycle < 2; ++cycle) {
+      for (int i = 0; i < 100; ++i) pid.callController(0, 1, 0, 0, .1);
+      EXPECT_NEAR(pid.getOutput(), 1, 1e-9);
+      pid.reset();
+    }
+  }
+}
+
+TEST(ControllerPID, HoldingWhileSaturatedKeepsAPlausibleIntegral) {
+  for (bool delta : {false, true}) {
+    ControllerPID pid;
+    pid.configure(100, 1, 0, -30, 30, delta, false);
+    for (int i = 0; i < 20; ++i) pid.callController(0, 1, 0, 0, .1);
+    ASSERT_DOUBLE_EQ(pid.getOutput(), 30);
+    pid.holdIntegral(true);
+    // With no error left, only the held integral remains: it must not be the
+    // -70 that a saturated command seems to imply.
+    EXPECT_NEAR(pid.callController(1, 1, 0, 0, 0, .1), 0, 1e-9);
   }
 }

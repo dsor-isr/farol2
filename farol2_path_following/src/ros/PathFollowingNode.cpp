@@ -331,6 +331,10 @@ void PathFollowingNode::initialiseSubscribers() {
   this->mission_status_sub_ = create_subscription<std_msgs::msg::Int8>(
                                 TOPIC_SUB_MISSION_STATUS,
                                 1, std::bind(&PathFollowingNode::missionStatusCallback, this, std::placeholders::_1));
+
+  this->pause_status_sub_ = create_subscription<std_msgs::msg::Bool>(
+                              TOPIC_SUB_PAUSE_STATUS,
+                              1, std::bind(&PathFollowingNode::pauseStatusCallback, this, std::placeholders::_1));
 }
 
 /**
@@ -490,6 +494,7 @@ void PathFollowingNode::timerIterCallback() {
   /* Update the values inside the PathFollowing controller */
   this->pf_algorithm_->UpdateVehicleState(this->vehicle_state_);
   this->pf_algorithm_->UpdatePathState(this->path_state_);
+  this->pf_algorithm_->holdIntegral(this->paused_.value_or(false));
 
   /* Get the difference between previous update time and current update time */
   rclcpp::Time curr_time = clock_->now();  // use node's clock to match prev_time_
@@ -574,6 +579,20 @@ void PathFollowingNode::missionStatusCallback(const std_msgs::msg::Int8 &msg) {
   if (msg.data != FLAG_PF && !this->timer_->is_canceled()) {
     this->stopAlgorithm();
   }
+}
+
+/**
+ * @brief  Hold the integral action while the vehicle is paused. The mission itself goes on
+ */
+void PathFollowingNode::pauseStatusCallback(const std_msgs::msg::Bool &msg) {
+  if (this->paused_ == msg.data) return;
+
+  /* If the first report is an unpause, the vehicle was paused without saying
+   * so, and what was integrated until now is windup */
+  if (!this->paused_.has_value() && !msg.data && this->pf_algorithm_ != nullptr) {
+    this->pf_algorithm_->clearIntegral();
+  }
+  this->paused_ = msg.data;
 }
 
 /**

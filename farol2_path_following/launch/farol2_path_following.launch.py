@@ -76,6 +76,7 @@ def generate_launch_description():
       # Subscribers
       ('inner_loop_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/inner_loop/status')]),
       ('mission_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/mission_status')]),
+      ('pause_status', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/pause_status')]),
       ('state', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/nav/filter/state')]),
       ('path_data', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/path_data')]),
       ('vc', [TextSubstitution(text='/'), vehicle_ns, TextSubstitution(text='/path_following/vc')]),

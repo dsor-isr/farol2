@@ -99,7 +99,7 @@ void Ravi::callPFController(double dt) {
   double sigma_dot = cross_track;//(e_i*e_i)/(e_i*e_i + cross_track*cross_track) *cross_track;// + Ka * (u - sat(u, 0.9));
 
   /* integrate to obtain sigma */
-  if(abs(cross_track) < integral_corridor && abs(u) < 1){
+  if(!hold_integral_ && abs(cross_track) < integral_corridor && abs(u) < 1){
     sigma_ += sigma_dot*dt;
     sigma_ = std::clamp(sigma_, -sigma_max, sigma_max);
   }

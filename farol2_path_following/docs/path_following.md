@@ -8,8 +8,8 @@ Names below are relative to `/<vehicle>/`.
 Inputs are `nav/filter/state` (`farol2_interfaces/msg/NavigationState`),
 `path_following/path_data` (`farol2_planning/msg/PathData`), `path_following/vc`
 (`std_msgs/msg/Float32`), `inner_loop/status`
-(`farol2_inner_loop/msg/InnerLoopStatus`), and `mission_status`
-(`std_msgs/msg/Int8`). Inner-loop status uses reliable, transient-local depth 1;
+(`farol2_inner_loop/msg/InnerLoopStatus`), `mission_status`
+(`std_msgs/msg/Int8`) and `pause_status` (`std_msgs/msg/Bool`). Inner-loop status uses reliable, transient-local depth 1;
 other data topics use reliable depth 1.
 
 Navigation northing/easting and path coordinates must share a reference. Ground
@@ -32,6 +32,12 @@ currently left unset. `debug_values` is controller-specific: ILOS publishes
 `[guidance_argument, integral, corridor, current_feedforward, kp, ki]`.
 Marcelo additionally publishes north/east current estimates (m/s) as Float32 on
 `current/x` and `current/y`.
+
+While `pause_status` is `true`, ILOS, Pramod and Ravi hold their cross-track
+integral. Path following itself goes on, and the virtual target of the other
+controllers keeps moving. A vehicle is not paused until a driver says so. If the
+first message is `false`, it had been paused without saying so, and the integral
+starts again from zero.
 
 `mission_status` is also published, latched: Start sends 6; Stop sends 0 if active. Any
 received value other than 6 stops an active controller. There are no navigation

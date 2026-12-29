@@ -65,7 +65,7 @@ void ILOS::callPFController(double dt) {
   double y_int_dot = (cross_track * delta_) / (pow(cross_track + sigma_*y_int_, 2) + pow(delta_, 2)); 
 
   // only integrate if we are within the lookahead distance to prevent windup when far from the path
-  if(cross_track < this->delta_/2){
+  if(!hold_integral_ && cross_track < this->delta_/2){
 		std::cout << "Integrating y_int with y_int_dot: " << y_int_dot << std::endl;
     y_int_ += y_int_dot * dt;
 	}

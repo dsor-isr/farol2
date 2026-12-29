@@ -91,6 +91,8 @@ InnerLoopNode::InnerLoopNode() : Node("inner_loop", rclcpp::NodeOptions()
   rpm_ = create_publisher<farol2_interfaces::msg::ThrusterRPM>("rpm_command", 1);
   mission_ = create_subscription<std_msgs::msg::Int8>("mission_status", 1,
     [this](const std_msgs::msg::Int8 &msg) { mission_status_ = msg.data; });
+  pause_ = create_subscription<std_msgs::msg::Bool>("pause_status", 1,
+    [this](const std_msgs::msg::Bool &msg) { receivePause(msg.data); });
   status_ = create_publisher<farol2_inner_loop::msg::InnerLoopStatus>(
     "status", rclcpp::QoS(1).transient_local());
   navigation_ = create_subscription<farol2_interfaces::msg::NavigationState>("nav_state", 1,
@@ -160,9 +162,23 @@ void InnerLoopNode::reset(const std::string &name) {
   c.pid->configure(n("kp", 0), n("ki", 0), n("kd", 0), n("kffv_lin", 0),
     n("kffv_sq", 0), n("kffa", 0), n("tau_min", -1e9), n("tau_max", 1e9),
     b("delta_implementation", true), wrap, n("lpf_wc", 1));
+  c.pid->holdIntegral(paused_.value_or(false));
   c.generator.configure(wrap, b("use_rate_limiter", false), n("rate_limit", 0),
     b("use_ref_lpf", b("use_lpf", true)), b("use_filtered_ref_for_control", false),
     n("lpf_wc", 1), lpf_order_, lpf_design_, lpf_method_);
+}
+void InnerLoopNode::receivePause(bool paused) {
+  if (paused_ == paused) return;
+  const bool first = !paused_.has_value();
+  paused_ = paused;
+  for (auto &[name, channel] : channels_) {
+    // If the first report is an unpause, the vehicle was paused without saying
+    // so, and what was integrated until now is windup.
+    if (first && !paused) reset(name);
+    else channel.pid->holdIntegral(paused);
+  }
+  RCLCPP_INFO(get_logger(), paused ? "Paused: holding the integral of every controller"
+                                   : "Unpaused: controllers integrate again");
 }
 void InnerLoopNode::clear(const std::vector<std::string> &names) {
   for (const auto &name : names) {

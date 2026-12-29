@@ -104,6 +104,21 @@ and keeps its history current while measured rates are available. The controlled
 state itself must still be finite and navigation fresh; infinite rates remain
 invalid. `PidDebug.state_rate_used` reports the rate actually used by the PID.
 
+## Pause
+
+While `pause_status` is `true`, for example because someone took a throttle lever,
+the integral of every controller keeps its value. P, D and feed-forward stay
+active, references are still tracked and the mission goes on, so unpausing
+continues it without windup. Changing modes, a lost reference or lost navigation
+still reset the controllers as usual.
+
+A vehicle is not paused until a driver says so: simulated vehicles, and vehicles
+whose driver cannot pause, need nothing. If the first message is `false`, the
+vehicle had been paused without saying so, and the controllers start again from
+zero integral.
+
+The inner loop only listens. The thruster driver decides who has the motors.
+
 ## Open-loop RPM
 
 In `open_loop`, `{x: 0.3, y: 0, z: 0}` and

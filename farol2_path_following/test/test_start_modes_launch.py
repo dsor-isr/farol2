@@ -6,6 +6,8 @@ import unittest
 from farol2_inner_loop.msg import InnerLoopStatus
 from farol2_inner_loop.srv import SetModes
 from farol2_interfaces.msg import NavigationState
+from farol2_path_following.msg import PFDebug
+from farol2_path_following.srv import UpdateGainsPF
 from farol2_planning.msg import PathData
 from geometry_msgs.msg import Vector3
 from launch import LaunchDescription
@@ -17,7 +19,7 @@ import launch_testing.actions
 import pytest
 import rclpy
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import Float32, Int8
+from std_msgs.msg import Bool, Float32, Int8
 from std_srvs.srv import Trigger
 
 
@@ -40,6 +42,9 @@ def generate_test_description():
                  'startup_modes.vertical': 'depth', 'depth.kp': 2., 'depth.ki': 0.,
                  'depth.kd': 0., 'depth.use_ref_lpf': False,
              }]),
+        Node(package='farol2_path_following', executable=LaunchConfiguration('node_executable'),
+             namespace='pf_pause', remappings=remaps, parameters=[pf, {
+                 'controller_gains.ilos.delta': 10., 'controller_gains.ilos.ki': .05}]),
         launch_testing.actions.ReadyToTest(),
     ])
 
@@ -117,6 +122,78 @@ class TestPathStartModes(unittest.TestCase):
         count = len(requests)
         self.assertFalse(call(start, Trigger.Request()))  # Stale status.
         self.assertEqual(len(requests), count)
+
+    def test_pause_holds_integral(self):
+        """Each algorithm with integral action, 1 m off the path and pointing along it."""
+        node = rclpy.create_node('probe', namespace='pf_pause')
+        self.addCleanup(node.destroy_node)
+        status = node.create_publisher(InnerLoopStatus, 'status', QoSProfile(
+            depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        state = node.create_publisher(NavigationState, 'state', 1)
+        path = node.create_publisher(PathData, 'path_data', 1)
+        pause = node.create_publisher(Bool, 'pause_status', 1)
+        debug, yaw = [], []
+        node.create_subscription(PFDebug, 'pfollowing_debug', debug.append, 10)
+        node.create_subscription(Vector3, 'yaw', lambda msg: yaw.append(msg.z), 10)
+
+        def select(_, res):
+            res.success = True
+            return res
+
+        node.create_service(SetModes, 'set_modes', select)
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                status.publish(InnerLoopStatus(velocity_mode='velocity_water_2d'))
+                vehicle = NavigationState()
+                vehicle.utm_position.easting = 1.
+                state.publish(vehicle)
+                path.publish(PathData(d_pd=[1., 0., 0.], derivative_norm=1.,
+                                      gamma_max=1000., vd=.3, vehicle_speed=.3))
+                rclpy.spin_once(node, timeout_sec=.01)
+                time.sleep(.005)
+
+        def call(name, service=Trigger, **request):
+            client = node.create_client(service, name)
+            self.assertTrue(client.wait_for_service(timeout_sec=10))
+            future = client.call_async(service.Request(**request))
+            rclpy.spin_until_future_complete(node, future, timeout_sec=4)
+            self.assertTrue(future.done() and future.result().success, name)
+
+        def report(paused):
+            pause.publish(Bool(data=paused))
+            pump(.3)
+
+        first = True
+        for algorithm in ('Ravi', 'Ilos', 'Pramod'):
+            with self.subTest(algorithm=algorithm):
+                call('%s_pf' % algorithm.lower())
+                if algorithm == 'Pramod':  # The configuration has no saturation limit.
+                    call('update_gains_pf', UpdateGainsPF, gains=[.14, .01, .9])
+                pump(.3)
+                call('start_pf')
+                pump(.8)
+                self.assertEqual(debug[-1].algorithm.lower(), algorithm.lower())
+                self.assertAlmostEqual(debug[-1].cross_track_error, 1.)
+                start = yaw[-1]
+                pump(.8)
+                # The integral steers further towards the path, to port here.
+                self.assertLess(yaw[-1], start - 1e-3)
+                if first:
+                    # The first report is an unpause: what came before is dropped.
+                    before = yaw[-1]
+                    report(False)
+                    self.assertGreater(yaw[-1], before + 1e-3)
+                    first = False
+                report(True)
+                held = yaw[-1]
+                pump(1.)
+                self.assertAlmostEqual(yaw[-1], held, places=5)
+                report(False)
+                pump(.6)
+                self.assertLess(yaw[-1], held - 1e-3)
+                call('stop_pf')
 
     def test_depth_remains_active_during_path_following(self):
         node = rclpy.create_node('probe', namespace='pf_depth')

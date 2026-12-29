@@ -18,7 +18,7 @@ import launch_testing
 import launch_testing.actions
 import pytest
 import rclpy
-from std_msgs.msg import Float32, Int8
+from std_msgs.msg import Bool, Float32, Int8
 
 
 @pytest.mark.launch_test
@@ -53,6 +53,11 @@ def generate_test_description():
                  'startup_modes.velocity': 'open_loop',
                  'open_loop.max_rpm': [2200., 2200.],
                  'open_loop.require_mission_active': True,
+             }]),
+        Node(package='farol2_inner_loop', executable=LaunchConfiguration('node_executable'),
+             name='inner_loop', namespace='pause_test', parameters=[params, {
+                 'yaw.kp': 0., 'yaw.ki': 1.,
+                 'surge.kp': 0., 'surge.ki': 1., 'surge.delta_implementation': True,
              }]),
         launch_testing.actions.ReadyToTest(),
     ])
@@ -417,6 +422,57 @@ class TestModes(unittest.TestCase):
         pump(Vector3(x=.3))
         self.assertEqual(list(rpms[-1].rpm), [660., 660.])
         self.assertEqual(len(forces), count)
+
+    def test_pause_holds_integral(self):
+        node = rclpy.create_node('pause_probe', namespace='pause_test')
+        self.addCleanup(node.destroy_node)
+        nav = node.create_publisher(NavigationState, 'nav_state', 1)
+        velocity = node.create_publisher(Vector3, 'velocity_ref', 1)
+        attitude = node.create_publisher(Vector3, 'attitude_ref', 1)
+        pause = node.create_publisher(Bool, 'pause_status', 1)
+        statuses, surge, yaw = [], [], []
+        node.create_subscription(InnerLoopStatus, 'status', statuses.append, 10)
+        node.create_subscription(Float32, 'thrust_x', surge.append, 10)
+        node.create_subscription(Float32, 'torque_z', yaw.append, 10)
+        self.assertTrue(node.create_client(SetModes, 'set_modes').wait_for_service(timeout_sec=10))
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                nav.publish(NavigationState())
+                velocity.publish(Vector3(x=1.))
+                attitude.publish(Vector3(x=float('nan'), y=float('nan'), z=57.29578))
+                rclpy.spin_once(node, timeout_sec=.01)
+                time.sleep(.01)
+
+        def report(paused):
+            pause.publish(Bool(data=paused))
+            pump(.3)
+            return surge[-1].data, yaw[-1].data
+
+        # A vehicle that never reports a pause integrates: a unit error with ki = 1.
+        pump(1.5)
+        before = surge[-1].data, yaw[-1].data
+        self.assertGreater(before[0], .5)
+        self.assertGreater(before[1], .5)
+        # The first report is an unpause: it was paused all along, so start over.
+        restarted = report(False)
+        self.assertLess(restarted[0], before[0] - .3)
+        self.assertLess(restarted[1], before[1] - .3)
+        pump(.6)
+        held = report(True)
+        self.assertGreater(held[0], restarted[0])
+        pump(1.)
+        self.assertAlmostEqual(surge[-1].data, held[0], places=5)
+        self.assertAlmostEqual(yaw[-1].data, held[1], places=5)
+        self.assertTrue(statuses[-1].active[0] and statuses[-1].active[5])
+        # Repeated reports change nothing; unpausing resumes from the held value.
+        self.assertEqual(report(True), (surge[-1].data, yaw[-1].data))
+        resumed = report(False)
+        pump(.5)
+        self.assertGreater(surge[-1].data, held[0] + .3)
+        self.assertGreater(yaw[-1].data, held[1] + .3)
+        self.assertLess(resumed[0], held[0] + .6)
 
     def test_vehicle_configs_and_startup_rejection(self):
         executable = str(Path(get_package_prefix('farol2_inner_loop')) /

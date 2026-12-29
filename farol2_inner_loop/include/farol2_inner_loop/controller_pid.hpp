@@ -36,6 +36,12 @@ class ControllerPID {
 
   void reset();
 
+  /**
+   * @brief Hold the integral at its current value, for example while the vehicle is paused.
+   * P, D and feed-forward stay active. Holding survives reset().
+   */
+  void holdIntegral(bool hold);
+
   double getError() { return error_; }
   double getIntegralTerm() { return i_term_; }
   double getProportionalTerm() { return p_term_; }
@@ -99,6 +105,8 @@ class ControllerPID {
   double tau_sat_prev_ = 0.0;
   double output_ = 0.0;
   double ff_prev_ = 0.0;
+  bool hold_integral_ = false;
+  double held_integral_ = 0.0;  // Delta implementation only.
 
  private:
   double callControllerImpl(double state, double state_ref, double state_rate,

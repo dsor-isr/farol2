@@ -129,6 +129,8 @@ Then $u_k=P_k+I_k+D_k+f_k$, followed by output clipping. This conditional
 integration prevents accumulation into saturation while permitting recovery,
 including with asymmetric output limits. The integral state is zero after reset.
 
+While the vehicle is [paused](operation.md#pause), $I_k=I_{k-1}$.
+
 ## Delta PID and back-calculation
 
 With `delta_implementation: true`, the controller accumulates increments:
@@ -171,6 +173,12 @@ Away from saturation, each update adds changes in P, D and feed-forward together
 with the integral input. Initial derivative handling follows the initialization
 above. Under saturation the back-calculation update differs from positional
 conditional integration.
+
+The delta form has no integral of its own: it is what the command has beyond P, D
+and feed-forward. While the vehicle is [paused](operation.md#pause), the controller
+computes it once, $I=u_{k-1}-P_{k-1}-D_{k-1}-f_{k-1}$ clipped to the output limits,
+and uses $u_k=P_k+I+D_k+f_k$. It holds zero if the last command was saturated,
+because the difference then says nothing about the integral.
 
 The node resets PID and reference-generator history on source changes or loss of
 usable commands/feedback. Neither anti-windup implementation receives downstream

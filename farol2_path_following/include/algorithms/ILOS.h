@@ -89,6 +89,9 @@ class ILOS : public PathFollowing {
      */
     bool reset() override;
 
+    /** @brief Drop the accumulated cross-track integral */
+    void clearIntegral() override {y_int_ = 0.0;}
+
   private:
 
     /* Controller gains */

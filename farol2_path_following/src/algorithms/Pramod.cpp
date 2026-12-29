@@ -94,7 +94,7 @@ void Pramod::callPFController(double dt) {
   double sigma_dot = cross_track + Ka * (u - sat(u, this->es_));
   
   /* integrate to obtain sigma */
-  sigma_ += sigma_dot*dt;
+  if (!hold_integral_) sigma_ += sigma_dot*dt;
 
   /* u = -K1/U*e - K2/U*sigma */
   u = -this->kp_ / veh_surge * cross_track - this->ki_ / veh_surge * sigma_;

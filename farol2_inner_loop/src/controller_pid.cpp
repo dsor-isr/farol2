@@ -139,25 +139,31 @@ double ControllerPID::callControllerImpl(double state, double state_ref, double 
   if (delta_implementation_) {
     // Integrate the increments of P, D and feed-forward, plus the I input.
     p_term_ = -kp_ * error_dot_ * dt;
-    i_term_ = -ki_ * error_ * dt;
+    i_term_ = hold_integral_ ? 0.0 : -ki_ * error_ * dt;
     d_term_ = -kd_ * error_rate_dot_ * dt;
     const double ff_step = ff_term_ - ff_prev_;
     tau_d_ = (p_term_ + i_term_ + d_term_ + ff_step) / dt;
     tau_dot_ = tau_d_ - Ka_ * (tau_prev_ - tau_sat_prev_);
     tau_ = tau_prev_ + tau_dot_ * dt;
+    if (hold_integral_) {
+      // Saturated increments would still change the integral hidden in tau, so
+      // compute the command from the held value instead.
+      tau_ = held_integral_ - kp_ * error_ - kd_ * error_rate_ + ff_term_;
+      tau_dot_ = (tau_ - tau_prev_) / dt;
+    }
   } else {
     p_term_ = -kp_ * error_;
     d_term_ = -kd_ * error_rate_;
     // Conditional integration: block only increments that deepen saturation.
     // Recovery remains possible with asymmetric limits and at full thrust.
-    const double integral_step = -ki_ * error_ * dt;
+    const double integral_step = hold_integral_ ? 0.0 : -ki_ * error_ * dt;
     const double candidate = p_term_ + i_term_ + integral_step + d_term_ + ff_term_;
     if (!((candidate > tau_max_ && integral_step > 0.0) ||
           (candidate < tau_min_ && integral_step < 0.0))) {
       i_term_ += integral_step;
     }
     tau_ = p_term_ + i_term_ + d_term_ + ff_term_;
-    tau_d_ = -ki_ * error_;
+    tau_d_ = hold_integral_ ? 0.0 : -ki_ * error_;
     tau_dot_ = (tau_ - tau_prev_) / dt;
   }
   tau_sat_ = std::clamp(tau_, tau_min_, tau_max_);
@@ -186,6 +192,17 @@ void ControllerPID::reset() {
   state_rate_dot_ = ddref_dot_ = state_dot_ = state_rate_diff_prev_ = 0.0;
   state_prev_ = state_rate_prev_ = error_prev_ = error_rate_prev_ = ddref_prev_ = 0.0;
   Ka_ = tau_d_ = tau_dot_ = tau_ = tau_prev_ = tau_sat_ = tau_sat_prev_ = output_ = 0.0;
+  held_integral_ = 0.0;
+}
+
+void ControllerPID::holdIntegral(bool hold) {
+  if (hold && !hold_integral_) {
+    // The delta implementation has no integral of its own: it is what the last
+    // command has beyond P, D and feed-forward. A saturated command hides it.
+    held_integral_ = tau_prev_ != tau_sat_prev_ ? 0.0 :
+      std::clamp(tau_prev_ + kp_ * error_prev_ + kd_ * error_rate_prev_ - ff_prev_, tau_min_, tau_max_);
+  }
+  hold_integral_ = hold;
 }
 
 void ControllerPID::setGains(double kp, double ki, double kd, double kffv_lin, double kffv_sq, double kffa) {

@@ -3,10 +3,12 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float32.hpp>
 #include <std_msgs/msg/int8.hpp>
 #include <farol2_interfaces/msg/thruster_rpm.hpp>
@@ -49,6 +51,7 @@ class InnerLoopNode : public rclcpp::Node {
                 std::shared_ptr<farol2_inner_loop::srv::SetModes::Response> response);
   void tune(const std::shared_ptr<farol2_inner_loop::srv::ChangePidParams::Request> request,
             std::shared_ptr<farol2_inner_loop::srv::ChangePidParams::Response> response);
+  void receivePause(bool paused);
   void tick();
   double control(const std::string &channel, double state, double rate,
                  bool measured_rate, double dt);
@@ -66,6 +69,8 @@ class InnerLoopNode : public rclcpp::Node {
   int mission_status_{0};
   rclcpp::Publisher<farol2_interfaces::msg::ThrusterRPM>::SharedPtr rpm_;
   rclcpp::Subscription<std_msgs::msg::Int8>::SharedPtr mission_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr pause_;
+  std::optional<bool> paused_;  // Empty (not paused) until a driver reports it.
   int lpf_order_;
   std::string lpf_design_, lpf_method_;
   rclcpp::Time last_tick_, nav_stamp_;

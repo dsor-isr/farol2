@@ -90,6 +90,7 @@ Names below are relative to `/<vehicle>/`, where `<vehicle>` is name plus ID
 | Subscribe | `inner_loop/ref/depth`, `inner_loop/ref/altitude` | `std_msgs/msg/Float32`: metres; depth positive down. |
 | Subscribe | `nav/filter/state` | `farol2_interfaces/msg/NavigationState`: control feedback. |
 | Subscribe | `mission_status` | `std_msgs/msg/Int8`: zero inhibits RPM when mission gating is enabled. |
+| Subscribe | `pause_status` | `std_msgs/msg/Bool`: `true` holds the integral of every controller. |
 | Publish | `allocation/thrust_{x,y,z}`, `allocation/torque_{x,y,z}` | `std_msgs/msg/Float32`: body forces (N) and torques (N·m). |
 | Publish | `allocation/rpm_command` | `farol2_interfaces/msg/ThrusterRPM`: complete open-loop RPM vector. |
 | Publish | `inner_loop/status` | `farol2_inner_loop/msg/InnerLoopStatus`: modes, active channels and stop reasons. |

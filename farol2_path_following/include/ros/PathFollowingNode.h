@@ -64,6 +64,7 @@ static constexpr char TOPIC_SUB_PATH_DATA[] = "path_data";
 static constexpr char TOPIC_SUB_VC[] = "vc";
 static constexpr char TOPIC_SUB_MISSION_STATUS[] = "mission_status";
 static constexpr char TOPIC_PUB_MISSION_STATUS[] = "mission_status";
+static constexpr char TOPIC_SUB_PAUSE_STATUS[] = "pause_status";
 static constexpr char TOPIC_PUB_PFOLLOWING_DEBUG[] = "pfollowing_debug";
 static constexpr char TOPIC_PUB_SURGE[] = "surge";
 static constexpr char TOPIC_PUB_SWAY[] = "sway";
@@ -193,6 +194,8 @@ class PathFollowingNode : public rclcpp::Node {
     rclcpp::Subscription<farol2_planning::msg::PathData>::SharedPtr path_data_sub_;
     rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr vc_sub_;
     rclcpp::Subscription<std_msgs::msg::Int8>::SharedPtr mission_status_sub_;
+    rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr pause_status_sub_;
+    std::optional<bool> paused_;  ///< Empty (not paused) until a driver reports it
 
     /* Timer for node's callbacks */
     rclcpp::TimerBase::SharedPtr timer_;
@@ -260,6 +263,7 @@ class PathFollowingNode : public rclcpp::Node {
     void pathStateCallback(const farol2_planning::msg::PathData &msg);
     void vehicleStateCallback(const farol2_interfaces::msg::NavigationState &msg);
     void missionStatusCallback(const std_msgs::msg::Int8 &msg);
+    void pauseStatusCallback(const std_msgs::msg::Bool &msg);
 
     /**
      * @brief Services callbacks 
